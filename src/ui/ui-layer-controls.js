@@ -468,7 +468,7 @@ function pubblicaVista() {
         const { fasce, tacche } = fasceScala(info);
         legenda = { tipo: 'scala', fasce: fasce.map(({ id, testo, larghezza, sfondo }) => ({ id, testo, larghezza, sfondo })), tacche };
     } else if (info.kind === 'categories') {
-        legenda = { tipo: 'classi', voci: info.items.map(v => ({ id: `${info.view}-${v.key}`, colore: v.color, codice: v.code ?? null, nome: v.name })) };
+        legenda = { tipo: 'classi', voci: info.items.map(v => ({ id: `${info.view}-${v.key}`, colore: v.color, codice: v.code || null, nome: v.name })) };
     } else {
         // Mappa sonora: i nove stati nell'ordine della legenda del pannello (sereno in alto, poca gente a sinistra), poi la notte
         const ordinati = Object.entries(POSIZIONE_STATI).sort(([, [xa, ya]], [, [xb, yb]]) => (yb - ya) || (xa - xb)).map(([k]) => k);

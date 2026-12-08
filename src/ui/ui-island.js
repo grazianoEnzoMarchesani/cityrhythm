@@ -103,11 +103,14 @@ export function setupIsland() {
         if (document.getElementById('compass-panel')?.hidden) document.getElementById('compass-open')?.click();
     });
 
-    const scrivi = (blk, testo, azione) => {
-        if (blk.testo.textContent === testo) return; // il mood cambia spesso: si tocca il DOM solo se il testo cambia
-        blk.testo.textContent = testo;
-        blk.b.title = testo;
-        blk.b.setAttribute('aria-label', `${testo}. ${azione}`);
+    // Riga principale e, se c'è, una seconda riga più piccola (il brano)
+    const scrivi = (blk, testo, azione, sotto = '') => {
+        const tutto = sotto ? `${testo}. ${sotto}` : testo;
+        if (blk.b.title === tutto) return; // il mood cambia spesso: si tocca il DOM solo se il testo cambia
+        blk.testo.replaceChildren(testo);
+        if (sotto) blk.testo.append(el('span', 'island-sotto', sotto));
+        blk.b.title = tutto;
+        blk.b.setAttribute('aria-label', `${tutto}. ${azione}`);
     };
 
     const render = () => {
@@ -131,10 +134,8 @@ export function setupIsland() {
             musica.campione.style.background = stato ? SOUND_STATE_COLORS[stato] : 'transparent';
             musica.campione.classList.toggle('island-swatch-vuoto', !stato);
             const b = modo === 'classica' && stato ? brani?.[stato] : null;
-            const testo = !stato ? `In ascolto · ${NOMI_MODI[modo] ?? ''}`
-                : b ? `${NOMI_STATI[stato]} · Brano: ${b.titolo}, ${b.autore}`
-                : `${NOMI_STATI[stato]} · ${NOMI_MODI[modo] ?? ''}`;
-            scrivi(musica, testo, 'Apri la Mappa sonora');
+            const testo = `${stato ? NOMI_STATI[stato] : 'In ascolto'} · ${NOMI_MODI[modo] ?? ''}`;
+            scrivi(musica, testo, 'Apri la Mappa sonora', b ? `Brano: ${b.titolo}, ${b.autore}` : '');
         }
         isola.hidden = vista.b.hidden && musica.b.hidden;
     };

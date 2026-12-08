@@ -182,3 +182,6 @@ Decisioni che non valgono più, barrate, con il perché e cosa le sostituisce. N
 - ~~Tetto della capienza 1,0302~~ (2026-12-08) → 0,7167, ricalcolato con la via di mezzo per la casa.
 - ~~Isola in alto col valore della mappa nella cella del cerchio d'ascolto («Superficie edificata: 84,8%»)~~ → **la legenda del pannello in piccolo**: l'utente voleva la legenda, non il valore (2026-12-08, `interfaccia.md`).
 - ~~Isola in alto nera a pillola, testo lungo tagliato coi puntini~~ → bianca come i pannelli e testo che va a capo: era l'unica parte nera della UI, e sul telefono il nome del brano non si leggeva (2026-12-08).
+- ~~Pannelli che compaiono e spariscono di colpo (nessuna animazione nella UI)~~ → entrate e uscite morbide in solo CSS (2026-12-08, `interfaccia.md`).
+- ~~Isola sempre centrata nello spazio a destra dei Livelli~~ → a Livelli chiusi scorre al centro dello schermo: decentrata senza motivo visibile (2026-12-08).
+- ~~Isola larga quanto il contenuto (fino a 560 px)~~ → larghezza fissa di 340 px: accendendo e spegnendo la musica si allungava e accorciava (2026-12-08).

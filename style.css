@@ -1035,9 +1035,9 @@ button.ap-riga:hover .ap-riga-nome { text-decoration: underline; text-underline-
     left: calc(var(--col-w) + 2 * var(--gutter));
     right: calc(var(--tools-w) + var(--gutter));
     margin: 0 auto;
-    width: fit-content;
-    min-width: 0;
-    max-width: 560px;
+    /* Larghezza fissa: accendere o spegnere la musica cambia solo l'altezza; il testo va a capo dentro */
+    width: 340px;
+    max-width: 100%;
     display: flex;
     flex-direction: column;   /* una riga per «cosa vedi» e una per «cosa senti» */
     align-items: stretch;
@@ -1079,10 +1079,11 @@ button.ap-riga:hover .ap-riga-nome { text-decoration: underline; text-underline-
 }
 .island-swatch-vuoto { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .island-text { min-width: 0; overflow-wrap: break-word; }
+.island-sotto { display: block; margin-top: 1px; color: var(--ink-2); font-size: 0.78rem; }
 /* Riga «cosa vedi»: titolo sopra, legenda sotto (la stessa del pannello Livelli, in piccolo) */
 .island-item.island-vista { flex-direction: column; align-items: stretch; gap: 4px; padding: 5px 10px 6px; }
 .island-vista .island-text { font-weight: 600; }
-.island-legend { display: flex; width: 300px; max-width: 100%; }
+.island-legend { display: flex; width: 100%; }
 .island-legend-scala { flex-direction: column; }
 .island-ramp { display: flex; height: 10px; border-radius: 2px; overflow: hidden; }
 .island-ramp-seg { display: block; }
@@ -1296,7 +1297,7 @@ button.ap-riga:hover .ap-riga-nome { text-decoration: underline; text-underline-
 
     .status-bar { top: 64px; max-width: calc(100vw - 24px); }
     /* Isola sul telefono: subito a destra del pulsante Livelli, prima dei comandi a destra */
-    .island { top: calc(var(--gutter) + env(safe-area-inset-top)); left: 88px; right: 62px; margin: 0; max-width: calc(100vw - 88px - 62px); }
+    .island { top: calc(var(--gutter) + env(safe-area-inset-top)); left: 88px; right: 62px; margin: 0; width: auto; max-width: none; }
     .island-item { min-height: 30px; }
 
     /* Sui campi di testo iOS ingrandisce la pagina se il carattere è sotto i 16 px */
@@ -1409,3 +1410,65 @@ button.ap-riga:hover .ap-riga-nome { text-decoration: underline; text-underline-
 /* Quadratino del colore dello stato, lo stesso della Sound map, davanti al nome nella guida dei Dettagli */
 .details-list dt.stato-nome { display: flex; align-items: baseline; gap: 8px; }
 .stato-colore { flex: none; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12); }
+
+/* 12. Entrate e uscite (2026-12-08) ---------------------------------------------
+   Pannelli, popover, scheda e isola compaiono e spariscono con una dissolvenza breve e un piccolo scorrimento
+   dal lato da cui arrivano. Funziona così: lo stato [hidden] ha opacità 0 e lo spostamento, @starting-style dà il
+   punto di partenza all'entrata, «display … allow-discrete» tiene l'elemento visibile finché l'uscita non è finita.
+   Dove il browser non lo supporta (Chrome < 117, Safari < 17.5, Firefox < 129) i pannelli compaiono di colpo, come
+   prima. Con «riduci movimento» non c'è nessuna animazione (regola sopra). Solo transizioni: niente che ridisegni
+   a vuoto. */
+:root { --anim: 200ms; --anim-ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+.layers, .layers-toggle, .drawer, .popover, .map-popover, .privacy-tasto, .island {
+    transition: opacity var(--anim) var(--anim-ease), transform var(--anim) var(--anim-ease),
+        display var(--anim) allow-discrete;
+}
+/* L'isola scorre anche quando cambia il suo spazio (Livelli aperti o chiusi) */
+.island {
+    transition: opacity var(--anim) var(--anim-ease), transform var(--anim) var(--anim-ease),
+        display var(--anim) allow-discrete, left 320ms var(--anim-ease), right 320ms var(--anim-ease);
+}
+
+/* Stato nascosto = punto d'arrivo dell'uscita */
+.layers[hidden] { opacity: 0; transform: translateX(-10px); }
+.layers-toggle[hidden], .privacy-tasto[hidden] { opacity: 0; }
+.drawer[hidden] { opacity: 0; transform: translateX(12px); }
+.popover[hidden] { opacity: 0; transform: translateY(8px); }
+.map-popover[hidden] { opacity: 0; transform: translateX(8px); }
+.island[hidden] { opacity: 0; transform: translateY(-6px); }
+
+/* Punto di partenza dell'entrata: lo stesso dell'uscita */
+@starting-style {
+    .layers:not([hidden]) { opacity: 0; transform: translateX(-10px); }
+    .layers-toggle:not([hidden]), .privacy-tasto:not([hidden]) { opacity: 0; }
+    .drawer:not([hidden]) { opacity: 0; transform: translateX(12px); }
+    .popover:not([hidden]) { opacity: 0; transform: translateY(8px); }
+    .map-popover:not([hidden]) { opacity: 0; transform: translateX(8px); }
+    .island:not([hidden]) { opacity: 0; transform: translateY(-6px); }
+}
+
+/* Avviso privacy (si toglie dalla pagina: solo l'entrata) e informativa (dialogo: entrata e uscita) */
+.privacy-note { transition: opacity var(--anim) var(--anim-ease), transform var(--anim) var(--anim-ease); }
+@starting-style { .privacy-note { opacity: 0; transform: translateY(8px); } }
+.privacy-dialog {
+    opacity: 0;
+    transform: scale(0.98);
+    transition: opacity var(--anim) var(--anim-ease), transform var(--anim) var(--anim-ease),
+        display var(--anim) allow-discrete, overlay var(--anim) allow-discrete;
+}
+.privacy-dialog[open] { opacity: 1; transform: none; }
+@starting-style { .privacy-dialog[open] { opacity: 0; transform: scale(0.98); } }
+.privacy-dialog::backdrop { transition: background-color var(--anim) var(--anim-ease), display var(--anim) allow-discrete, overlay var(--anim) allow-discrete; }
+@starting-style { .privacy-dialog[open]::backdrop { background-color: rgba(0, 0, 0, 0); } }
+
+/* Isola al centro dello schermo quando i Livelli sono chiusi (sul desktop): stesso margine a sinistra e a destra,
+   che lascia liberi il pulsante Livelli e i comandi della mappa */
+body:has(#layer-controls[hidden]) .island {
+    left: calc(var(--tools-w) + var(--gutter) + 40px);
+    right: calc(var(--tools-w) + var(--gutter) + 40px);
+}
+/* Sul telefono l'isola resta accanto al pulsante Livelli: il pannello aperto la copre */
+@media (max-width: 719px), (max-height: 500px) and (pointer: coarse) {
+    body:has(#layer-controls[hidden]) .island { left: 88px; right: 62px; }
+}
