@@ -1648,7 +1648,7 @@ function getLczFillColor(type) {
     if (type === 'utci') {
         const v = ['feature-state', 'utci'];
         const stops = utciScala === 'relativa' && utciRange ? stopsRelativi(utciRange) : UTCI_RAMP;
-        return ['case', ['==', ['typeof', v], 'number'],
+        return ['case', ['all', ['==', ['typeof', v], 'number'], ['<=', ['coalesce', ['get', 'building_frac'], 0], UTCI_EDIFICATO_MAX]],
             ['interpolate-lab', ['linear'], v, ...stops.flatMap(([t, c]) => [t, ['to-color', c]])],
             'rgba(0,0,0,0)'];
     }
@@ -1668,6 +1668,9 @@ function getLczFillColor(type) {
 }
 
 // --- Scala dei colori dell'UTCI: fissa (fasce ufficiali di stress) o relativa (celle sullo schermo, a quest'ora) [S] ---
+// UTCI di una persona all'aperto: nelle celle coperte da edifici oltre questa quota (%) non c'è spazio aperto da
+// descrivere, quindi nella vista UTCI restano trasparenti e non entrano nella scala relativa [S] (129 celle su 12.496).
+const UTCI_EDIFICATO_MAX = 80;
 let utciScala = 'fissa';
 let utciRange = null; // [minimo, massimo] in °C della scala relativa, dalle celle visibili
 let moveendAgganciato = false;
@@ -1689,7 +1692,7 @@ function calcolaRangeUtci() {
     const centri = centriCelle(), valori = [];
     for (let k = 0; k < cm.utci.length; k++) {
         const u = cm.utci[k], c = centri[k];
-        if (Number.isNaN(u) || !c || c.lon < w || c.lon > e || c.lat < s || c.lat > n) continue;
+        if (Number.isNaN(u) || !c || c.coperta || c.lon < w || c.lon > e || c.lat < s || c.lat > n) continue;
         valori.push(u);
     }
     if (!valori.length) return null;
@@ -1842,7 +1845,8 @@ function centriCelle() {
             const ring = f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates[0][0] : f.geometry.coordinates[0];
             let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
             for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-            return { id: f.properties.id, lon: (x0 + x1) / 2, lat: (y0 + y1) / 2 };
+            return { id: f.properties.id, lon: (x0 + x1) / 2, lat: (y0 + y1) / 2,
+                     coperta: (f.properties.building_frac ?? 0) > UTCI_EDIFICATO_MAX };
         });
     }
     return varcoCentri;
