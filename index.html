@@ -32,6 +32,18 @@
         <button id="toggle-ispezione" class="map-tool" type="button" aria-label="Solo celle" aria-pressed="false" data-label="Solo celle: spento, il clic apre il quartiere" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 4.75 18.5 12.25l-5.6 1.4-2.3 5.6z"/></svg>
         </button>
+        <!-- Privacy: compare qui solo quando il tasto in basso a sinistra non ha più posto accanto alla timeline (style.css) -->
+        <button id="privacy-map-button" class="map-tool" type="button" aria-label="Privacy: rivedi l’informativa" data-label="Privacy" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z"/></svg>
+        </button>
+        <!-- Crediti: apre la finestra «Privacy e crediti» già sui crediti (ui-privacy.js) -->
+        <button id="credits-button" class="map-tool" type="button" aria-label="Crediti e licenze" data-label="Crediti" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 11v5.5M12 7.5v.5"/></svg>
+        </button>
+        <!-- Cita: apre la finestra con i modi per citare il lavoro (ui-cita.js) -->
+        <button id="cite-button" class="map-tool" type="button" aria-label="Cita CityRhythm" data-label="Cita CityRhythm" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17c2.5-1 3.5-3 3.5-6H5V6h5v5c0 4-2 6.5-5 7.5zM14 17c2.5-1 3.5-3 3.5-6H14V6h5v5c0 4-2 6.5-5 7.5z"/></svg>
+        </button>
     </div>
 
     <!-- Colonna a sinistra: i livelli. Finisce sopra la timeline, così non si sovrappone a niente -->

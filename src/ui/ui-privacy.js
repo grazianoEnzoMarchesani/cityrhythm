@@ -66,7 +66,7 @@ let fuoco = null; // l'elemento che aveva il fuoco prima dell'apertura, a cui si
 
 function costruisciDialogo() {
     const chiudi = el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Chiudi l’informativa', text: '×' });
-    const testa = el('header', { class: 'drawer-head' }, el('h2', { id: 'privacy-titolo', class: 'drawer-title', text: 'Privacy' }), chiudi);
+    const testa = el('header', { class: 'drawer-head' }, el('h2', { id: 'privacy-titolo', class: 'drawer-title', text: 'Privacy e crediti' }), chiudi);
     const corpo = el('div', { class: 'drawer-body privacy-corpo' });
     corpo.innerHTML = INFORMATIVA;
 
@@ -94,7 +94,25 @@ function costruisciDialogo() {
 export function apriPrivacy() {
     fuoco = document.activeElement;
     dialogo ??= costruisciDialogo();
+    aggiornaCrediti();
     if (!dialogo.open) dialogo.showModal();
+    dialogo.querySelector('.privacy-corpo').scrollTop = 0; // si riparte dall'inizio; il tasto «i» poi scende ai crediti
+}
+
+// I crediti li raccoglie MapLibre dalle sorgenti accese (controllo nascosto in style.css): si copiano a ogni apertura,
+// così sono sempre quelli della mappa che si sta guardando. Il testo viene dal codice del sito, non da input esterni.
+function aggiornaCrediti() {
+    const fonte = document.querySelector('#map .maplibregl-ctrl-attrib-inner');
+    let box = dialogo.querySelector('.privacy-crediti');
+    if (!box) {
+        box = el('div', { class: 'privacy-crediti' });
+        dialogo.querySelector('.privacy-corpo').append(el('h3', { text: 'Crediti e licenze' }), box);
+    }
+    // Un credito per riga: MapLibre li unisce con « | » e « · », qui diventano un elenco
+    const html = fonte ? fonte.innerHTML.replace(/<a href="#privacy">Privacy<\/a>/, '') : '';
+    const voci = html.split(/\s*(?:\||·)\s*/).map(v => v.trim()).filter(v => v && v !== '©');
+    box.innerHTML = '<ul>' + voci.map(v => `<li>${v}</li>`).join('') + '</ul>';
+    box.querySelectorAll('a[href^="http"]').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
 }
 
 function chiudiAvviso(ricorda) {
@@ -134,7 +152,13 @@ export function setupPrivacy() {
         if (!a) return;
         e.preventDefault();
         apriPrivacy();
+
     });
     creaTasto();
+    document.getElementById('credits-button')?.addEventListener('click', () => {
+        apriPrivacy();
+        dialogo.querySelector('.privacy-crediti')?.previousElementSibling?.scrollIntoView({ block: 'start' });
+    });
+    document.getElementById('privacy-map-button')?.addEventListener('click', apriPrivacy); // la copia tra i comandi della mappa
     if (!leggi()) mostraAvviso();
 }

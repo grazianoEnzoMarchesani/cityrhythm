@@ -1392,11 +1392,15 @@ button.ap-riga:hover .ap-riga-nome { text-decoration: underline; text-underline-
 @media (max-width: 1399px) {
     .privacy-note { bottom: calc(var(--timeline-h) + var(--gutter) * 2); }
 }
+/* Sotto i 920 px il tasto non entra più accanto alla timeline: invece di restare sospeso sopra di essa, passa tra
+   i comandi della mappa in alto a destra (#privacy-map-button, accanto a «Cita»). L'avviso della prima visita resta. */
+#map .map-tools #privacy-map-button { display: none; }
 @media (max-width: 919px) {
-    .privacy-tasto { bottom: calc(var(--timeline-h) + var(--gutter) * 2); }
+    .privacy-tasto { display: none !important; }
+    #map .map-tools #privacy-map-button { display: flex; }
 }
 @media (max-width: 719px) {
-    .privacy-note, .privacy-tasto { bottom: calc(138px + var(--gutter) * 2); }
+    .privacy-note { bottom: calc(138px + var(--gutter) * 2); }
 }
 .privacy-corpo a { color: var(--ink); text-underline-offset: 2px; }
 .details-guide { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -1472,3 +1476,19 @@ body:has(#layer-controls[hidden]) .island {
 @media (max-width: 719px), (max-height: 500px) and (pointer: coarse) {
     body:has(#layer-controls[hidden]) .island { left: 88px; right: 62px; }
 }
+
+/* Cita (ui-cita.js): usa la finestra della privacy */
+.cita-grazie { font-family: Georgia, 'Times New Roman', serif; font-size: 1.5rem; margin: 0 0 2px !important; }
+.cita-formati { margin: 12px 0 8px; }
+.cita-testo { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; line-height: 1.5; background: var(--paper-2); padding: 10px 12px; margin: 0 0 10px; user-select: all; }
+.cita-azioni { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.cita-azioni > span:last-child { display: flex; gap: 6px; }
+.cita-azioni a.btn { text-decoration: none; color: var(--ink); }
+.cita-doi { font-size: 0.85rem; overflow-wrap: anywhere; }
+
+/* Crediti: il controllo di MapLibre resta solo come raccoglitore (ui-privacy.js li copia nella finestra);
+   sulla mappa li apre il tasto «i» fra i comandi (#credits-button) */
+#map .maplibregl-ctrl-attrib { display: none; }
+.privacy-crediti { font-size: 0.85rem; line-height: 1.5; color: var(--ink-2); margin-bottom: 8px; }
+.privacy-crediti ul { list-style: none; margin: 0; padding: 0; }
+.privacy-crediti li { padding: 2px 0; }

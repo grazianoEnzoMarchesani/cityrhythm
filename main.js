@@ -17,6 +17,7 @@ import { setupLayerControls } from './src/ui/ui-layer-controls.js';
 import { setupCasaPanel } from './src/ui/ui-casa.js';
 import { setupMapTools } from './src/ui/ui-map-tools.js';
 import { setupPrivacy } from './src/ui/ui-privacy.js';
+import { setupCita } from './src/ui/ui-cita.js';
 import { setupIsland } from './src/ui/ui-island.js';
 import { startCompass } from './src/compass/compass.js';
 import { initCompassUI } from './src/ui/ui-compass.js';
@@ -216,6 +217,7 @@ async function startApp() {
         setupCasaPanel(); // Chi sta a casa: curva ISTAT dell'ora della timeline
         setupMapTools(); // stile e 3D in alto a destra
         setupIsland(); // in alto al centro: cosa si vede e cosa si sente
+        setupCita(); // tasto «Cita» e finestra con la citazione da Zenodo
         setupPrivacy(); // avviso della prima visita e informativa
         setupLayersPanel();
 

@@ -243,6 +243,8 @@ export function initializeMap(containerId) {
         // La freccia del Nord si inclina con la mappa (visualizePitch): si vede se la vista è in 3D
         mapInstance.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
         mapInstance.addControl(new ElementControl(document.getElementById('map-tools')), 'top-right');
+        // I crediti completi non si vedono sulla mappa: MapLibre li raccoglie qui (nascosti in style.css) e la finestra
+        // «Privacy e crediti» li copia quando si apre (ui-privacy.js). Sulla mappa li apre il tasto «i» (#credits-button).
         mapInstance.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '<a href="#privacy">Privacy</a>' }), 'top-right');
         // Con la mappa caricata i crediti partono chiusi: li apre solo il tasto "i"
         mapInstance.once('load', () => {
