@@ -180,3 +180,5 @@ Decisioni che non valgono più, barrate, con il perché e cosa le sostituisce. N
 - ~~Gente in casa: regola prudente pura (min(presenti, residenti visti × curva ISTAT))~~ (2026-12-08) → all'alba metteva fuori tutti quelli che i dati vedono svegliarsi: via di mezzo con la curva ISTAT (`persone.md`).
 - ~~Gente in giro: peso C della space syntax senza limite~~ (2026-12-08) → le celle di piazza prendevano fino a 20 volte la loro parte: tetto al 95° percentile del quartiere.
 - ~~Tetto della capienza 1,0302~~ (2026-12-08) → 0,7167, ricalcolato con la via di mezzo per la casa.
+- ~~Isola in alto col valore della mappa nella cella del cerchio d'ascolto («Superficie edificata: 84,8%»)~~ → **la legenda del pannello in piccolo**: l'utente voleva la legenda, non il valore (2026-12-08, `interfaccia.md`).
+- ~~Isola in alto nera a pillola, testo lungo tagliato coi puntini~~ → bianca come i pannelli e testo che va a capo: era l'unica parte nera della UI, e sul telefono il nome del brano non si leggeva (2026-12-08).

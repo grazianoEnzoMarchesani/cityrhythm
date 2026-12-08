@@ -5,7 +5,7 @@ import { refreshPresencePoints, setLayerVisibility, updateAllPresencePoints, add
 import { KML_LAYER_ID, CROWDED_LAYER_ID, PRESENCE_POINTS_LAYER_ID, DEBUG_MODE, MAP_STYLES } from '../data/config.js';
 import { PRESENCE_COLOR_VARIABLES, setPresenceColorBy } from '../map/presence-colors.js';
 import { coloreSuono, POSIZIONE_STATI } from '../compass/sound-color.js';
-import { celleAccese } from '../state/store.js';
+import { celleAccese, vistaCelle } from '../state/store.js';
 
 let kmlToggle = null;
 let crowdedToggle = null;
@@ -90,6 +90,7 @@ export function setupLayerControls() {
         lczVitalityToggle.addEventListener('change', (event) => {
             const isChecked = event.target.checked;
             celleAccese.set(isChecked);
+            if (!isChecked) vistaCelle.set(null);
             if (isChecked) {
                 addLczVitalityLayer(true, lczView);
                 renderLczLegend(lczView);
@@ -329,40 +330,53 @@ function categoriesLegend(info) {
 function rampLegend(info) {
     const wrap = document.createElement('div');
     wrap.className = 'lcz-legend-ramp-wrap';
+    const { fasce, tacche } = fasceScala(info);
+    const bar = document.createElement('div');
+    bar.className = 'lcz-legend-ramp';
+    fasce.forEach(f => {
+        const seg = legendItem(f.id, f.testo, f.selezione, [], 'ramp-seg');
+        seg.style.flex = `0 0 ${f.larghezza}%`;
+        seg.style.background = f.sfondo;
+        seg.title = f.testo;
+        seg.setAttribute('aria-label', f.testo);
+        bar.append(seg);
+    });
+    const ticks = document.createElement('div');
+    ticks.className = 'lcz-legend-ticks';
+    tacche.forEach(t => {
+        const tick = document.createElement('span');
+        tick.textContent = t.label;
+        tick.style.left = `${t.left}%`;
+        ticks.append(tick);
+    });
+    wrap.append(bar, ticks);
+    return wrap;
+}
+
+/** Fasce e tacche di una scala (dati puri): le usano la legenda del pannello e l'isola in alto. */
+function fasceScala(info) {
     const { stops } = info;
     const last = stops.length - 1;
     const unita = info.unit && !info.unit.includes('–') ? ` ${info.unit}` : '';
     const numero = t => t.toLocaleString('it-IT', { maximumFractionDigits: 1 }).replace('-', '−');
     // Solo gli stop con etichetta fanno da confine: quello senza etichetta resta dentro la sua fascia
     const etichettate = stops.flatMap((s, i) => (s.label === null ? [] : [i]));
-    const bar = document.createElement('div');
-    bar.className = 'lcz-legend-ramp';
-    etichettate.slice(0, -1).forEach((a, k) => {
+    const fasce = etichettate.slice(0, -1).map((a, k) => {
         const b = etichettate[k + 1];
         const primo = k === 0;
         const ultimo = k === etichettate.length - 2;
         const testo = primo ? `sotto ${numero(stops[b].t)}${unita}`
             : ultimo ? `da ${numero(stops[a].t)}${unita} in su`
             : `da ${numero(stops[a].t)} a ${numero(stops[b].t)}${unita}`;
-        const seg = legendItem(`ramp-${k}`, testo, { view: info.view, lo: primo ? undefined : stops[a].t, hi: ultimo ? undefined : stops[b].t },
-            [], 'ramp-seg');
-        seg.style.flex = `0 0 ${((b - a) / last * 100).toFixed(2)}%`;
-        seg.style.background = `linear-gradient(to right, ${stops.slice(a, b + 1)
-            .map((s, j) => `${s.c} ${(j / (b - a) * 100).toFixed(1)}%`).join(', ')})`;
-        seg.title = testo;
-        seg.setAttribute('aria-label', testo);
-        bar.append(seg);
+        return {
+            id: `ramp-${k}`, testo,
+            selezione: { view: info.view, lo: primo ? undefined : stops[a].t, hi: ultimo ? undefined : stops[b].t },
+            larghezza: ((b - a) / last * 100).toFixed(2),
+            sfondo: `linear-gradient(to right, ${stops.slice(a, b + 1).map((s, j) => `${s.c} ${(j / (b - a) * 100).toFixed(1)}%`).join(', ')})`
+        };
     });
-    const ticks = document.createElement('div');
-    ticks.className = 'lcz-legend-ticks';
-    etichettate.forEach(i => {
-        const tick = document.createElement('span');
-        tick.textContent = stops[i].label;
-        tick.style.left = `${(i / last * 100).toFixed(2)}%`;
-        ticks.append(tick);
-    });
-    wrap.append(bar, ticks);
-    return wrap;
+    const tacche = etichettate.map(i => ({ label: stops[i].label, left: (i / last * 100).toFixed(2) }));
+    return { fasce, tacche };
 }
 
 // Sound map: nove riquadri, uno per stato, ognuno del suo colore e col suo nome dentro (griglia come il quadrante).
@@ -440,6 +454,27 @@ function updateLegendHint() {
             ? `Sulla mappa solo: ${legendPick.label}. Un altro clic le mostra tutte.`
             : 'Clicca una voce per vedere solo lei sulla mappa.';
     }
+    pubblicaVista();
+}
+
+// Dice allo store quale vista si vede sulla mappa e la sua legenda (la legge l'isola in alto): solo a celle accese
+function pubblicaVista() {
+    if (!lczVitalityToggle?.checked) { vistaCelle.set(null); return; }
+    const voce = VISTE_CELLE.flatMap(([, viste]) => viste).find(v => v[0] === lczView);
+    const info = getLczLegend(lczView);
+    const unita = info.kind === 'ramp' && info.unit ? ` · ${info.unit}` : '';
+    let legenda;
+    if (info.kind === 'ramp') {
+        const { fasce, tacche } = fasceScala(info);
+        legenda = { tipo: 'scala', fasce: fasce.map(({ id, testo, larghezza, sfondo }) => ({ id, testo, larghezza, sfondo })), tacche };
+    } else if (info.kind === 'categories') {
+        legenda = { tipo: 'classi', voci: info.items.map(v => ({ id: `${info.view}-${v.key}`, colore: v.color, codice: v.code ?? null, nome: v.name })) };
+    } else {
+        // Mappa sonora: i nove stati nell'ordine della legenda del pannello (sereno in alto, poca gente a sinistra), poi la notte
+        const ordinati = Object.entries(POSIZIONE_STATI).sort(([, [xa, ya]], [, [xb, yb]]) => (yb - ya) || (xa - xb)).map(([k]) => k);
+        legenda = { tipo: 'stati', voci: [...ordinati, 'notte'].map(k => ({ id: `stato-${k}`, colore: info.colors[k], nome: NOMI_STATI[k] ?? capitalizza(k) })) };
+    }
+    vistaCelle.set({ chiave: lczView, titolo: (voce ? voce[3] : lczView) + unita, legenda, voce: legendPick?.label ?? null, voceId: legendPick?.id ?? null });
 }
 
 function span(className, text) {

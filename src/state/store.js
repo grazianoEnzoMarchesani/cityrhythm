@@ -46,6 +46,9 @@ export const celleAccese = writable(false);
 // Ispezione delle celle (src/ui/ui-map-tools.js): acceso, un clic mostra la cella e le aree non si aprono
 // (la legge src/map/map-interaction.js). Si spegne da solo quando le celle si spengono.
 export const ispezioneCelle = writable(false);
+// Vista delle celle scelta in «Cosa mostrare»: { chiave, titolo, legenda (scala, classi o stati, come nel pannello), voce e voceId (voce evidenziata della legenda o null) }.
+// La scrive solo src/ui/ui-layer-controls.js; la legge l'isola in alto (src/ui/ui-island.js).
+export const vistaCelle = writable(null);
 
 if (import.meta.env.DEV) {
     time.subscribe(t => console.log('[store] ora', t.index, t.date ? t.date.toISOString().slice(0, 16) : 'settimana tipo'));

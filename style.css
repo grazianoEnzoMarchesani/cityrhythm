@@ -1024,6 +1024,78 @@ button.ap-riga:hover .ap-riga-nome { text-decoration: underline; text-underline-
     pointer-events: none;
 }
 .status-bar[hidden] { display: none; }
+
+/* Isola in alto: cosa si vede sulla mappa e cosa si sente. Attaccata al bordo, per non coprire il cerchio d'ascolto.
+   Stesso aspetto dei pannelli (fondo bianco, angoli e ombra di .panel). Il testo va a capo: si legge sempre tutto */
+.island {
+    position: fixed;
+    top: var(--gutter);
+    /* Centrata nello spazio libero fra la colonna dei Livelli e i comandi a destra (non al centro della finestra:
+       così non si stringe quando la finestra è stretta) */
+    left: calc(var(--col-w) + 2 * var(--gutter));
+    right: calc(var(--tools-w) + var(--gutter));
+    margin: 0 auto;
+    width: fit-content;
+    min-width: 0;
+    max-width: 560px;
+    display: flex;
+    flex-direction: column;   /* una riga per «cosa vedi» e una per «cosa senti» */
+    align-items: stretch;
+    padding: 3px;
+    border-radius: var(--radius);
+    background: var(--panel-bg);
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    z-index: 9; /* sotto la colonna dei Livelli (10): sul telefono il pannello aperto la copre */
+}
+.island[hidden], .island-item[hidden] { display: none; }
+.island-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 28px;
+    padding: 4px 10px 4px 7px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.85rem;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+}
+@media (hover: hover) { .island-item:hover { background: var(--paper-2); } }
+.island-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.island-swatch {
+    flex: none;
+    align-self: flex-start;
+    margin-top: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+.island-swatch-vuoto { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.island-text { min-width: 0; overflow-wrap: break-word; }
+/* Riga «cosa vedi»: titolo sopra, legenda sotto (la stessa del pannello Livelli, in piccolo) */
+.island-item.island-vista { flex-direction: column; align-items: stretch; gap: 4px; padding: 5px 10px 6px; }
+.island-vista .island-text { font-weight: 600; }
+.island-legend { display: flex; width: 300px; max-width: 100%; }
+.island-legend-scala { flex-direction: column; }
+.island-ramp { display: flex; height: 10px; border-radius: 2px; overflow: hidden; }
+.island-ramp-seg { display: block; }
+.island-ticks { position: relative; height: 13px; margin-top: 2px; font-size: 0.7rem; color: var(--ink-2); }
+.island-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.island-ticks span:first-child { transform: none; }
+.island-ticks span:last-child { transform: translateX(-100%); }
+.island-legend-classi, .island-legend-stati { flex-wrap: wrap; gap: 2px; }
+.island-legend-stati { display: grid; grid-template-columns: repeat(3, 1fr); }
+.island-legend-stati .island-chip:last-child { grid-column: 1 / -1; }
+.island-chip { padding: 1px 5px; border-radius: 3px; font-size: 0.68rem; line-height: 1.4; }
+.island-chip.con-codice { min-width: 15px; padding: 1px 2px; text-align: center; font-weight: 600; }
+.island-legend .spenta { opacity: 0.25; }
 .status-bar[data-error="true"] { background: #7a0000; }
 
 .map-error {
@@ -1223,6 +1295,9 @@ button.ap-riga:hover .ap-riga-nome { text-decoration: underline; text-underline-
     .ap .ap-voce, .ap .ap-riga { min-height: 40px; }
 
     .status-bar { top: 64px; max-width: calc(100vw - 24px); }
+    /* Isola sul telefono: subito a destra del pulsante Livelli, prima dei comandi a destra */
+    .island { top: calc(var(--gutter) + env(safe-area-inset-top)); left: 88px; right: 62px; margin: 0; max-width: calc(100vw - 88px - 62px); }
+    .island-item { min-height: 30px; }
 
     /* Sui campi di testo iOS ingrandisce la pagina se il carattere è sotto i 16 px */
     select, .field, input[type="text"], input[type="range"] { font-size: 16px; }
