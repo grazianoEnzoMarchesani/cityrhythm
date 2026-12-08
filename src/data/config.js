@@ -34,6 +34,8 @@ export const METEO_URL = DATA_BASE + 'meteo_ascoli.json';
 export const HOME_SHARE_URL = DATA_BASE + 'quota_in_casa.json'; // quota in casa per giorno e ora (ISTAT via IPUMS MTUS)
 // Peso C della gente in giro per cella: space syntax della rete pedonale OSM (sound-lab/space_syntax.mjs, regola in src/data/giro-core.js)
 export const STRADE_SINTASSI_URL = DATA_BASE + 'strade_sintassi.json';
+// Tetto della capienza dei luoghi (kMax [S], sound-lab/capienza.mjs, regola in src/data/capienza-core.js)
+export const CAPIENZA_URL = DATA_BASE + 'capienza.json';
 // Brani, suoni urbani e mix della mappa sonora (preparati in sound-lab/)
 export const AUDIO_BASE = import.meta.env.BASE_URL + 'audio/';
 

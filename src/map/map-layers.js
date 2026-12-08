@@ -1,4 +1,5 @@
 import * as turf from '@turf/turf';
+import { kConTetto, quotaRiempita } from '../data/capienza-core.js';
 import { Popup } from 'maplibre-gl';
 import { cellPopupHtml, LCZ_NAMES, UHI_NAMES } from '../ui/cell-popup.js';
 // src/map/map-layers.js
@@ -9,7 +10,7 @@ import {
     CROWDED_SOURCE_ID, CROWDED_LAYER_ID,
     SPOTS_SOURCE_ID, SPOTS_LAYER_ID,
     LCZ_VITALITY_SOURCE_ID, LCZ_VITALITY_LAYER_ID,
-    MAP_DATA_BASE, HOME_SHARE_URL, STRADE_SINTASSI_URL, PRESENCE_HOME_OPACITY, PRESENCE_HOME_RADIUS, PRESENCE_MOVE_MS, PRESENCE_EXIT_METERS,
+    MAP_DATA_BASE, HOME_SHARE_URL, STRADE_SINTASSI_URL, CAPIENZA_URL, PRESENCE_HOME_OPACITY, PRESENCE_HOME_RADIUS, PRESENCE_MOVE_MS, PRESENCE_EXIT_METERS,
     PRESENCE_STAGGER, PRESENCE_BEND_MAX_M, PRESENCE_WIGGLE_PX, PRESENCE_WIGGLE_MIN_M, PRESENCE_WIGGLE_MAX_M,
     PRESENCE_WIGGLE_STEP_PX, MAP_STYLES, LCZ_DATA_VIEWS, UTCI_BANDS, UTCI_RAMP, SOUND_STATE_COLORS,
     UTCI_RAMP_RELATIVA, UTCI_RELATIVA_PERCENTILI, UTCI_RELATIVA_SPAN_MIN,
@@ -556,6 +557,7 @@ export function updateCrowdedPointsLayerStyle(timelineHourIndex) {
 let homeBuildings = null;      // [{ c: [lon, lat], v: residenti Meta }] degli edifici TUM
 let homeCurve = null;          // quota in casa [giorno 0 = domenica][ora], da HOME_SHARE_URL
 let homesLoading = null;
+let capienzaKMax = null;        // tetto k della capienza dei luoghi (persone per punto di affluenza), da CAPIENZA_URL [S]
 const homesByFeature = new Map(); // id quartiere → { coords, cum } (residenti cumulati per la scelta pesata)
 const residentsByFeature = new Map(); // id quartiere → residenti visti dai dati di notte
 let lastPresenceArgs = null;
@@ -577,7 +579,10 @@ function ensureHomesLoaded() {
         fetch(MAP_DATA_BASE + 'gba_ascoli.geojson').then(r => r.json()),
         // Space syntax per la gente in giro (regola C+B): senza il file si resta alla divisione uniforme
         fetch(STRADE_SINTASSI_URL).then(r => r.json()).then(j => { stradeSintassi = j.celle; streetCellsByFeature.clear(); giroPerQuartiere.clear(); })
-            .catch(e => console.warn('Space syntax non caricata, gente in giro uniforme:', e))
+            .catch(e => console.warn('Space syntax non caricata, gente in giro uniforme:', e)),
+        // Capienza dei luoghi: senza il file la regola di prima (30% ai luoghi, sempre)
+        fetch(CAPIENZA_URL).then(r => r.json()).then(j => { capienzaKMax = j.k_max; })
+            .catch(e => console.warn('Capienza non caricata, luoghi senza tetto:', e))
     ])
         .then(([, gj]) => {
             // Peso = residenti stimati da Meta (campo res, sound-lab/residenti_meta.py): capannoni, chiese
@@ -1100,12 +1105,15 @@ export function updateAllPresencePoints(timelineHourIndex, initialVisibility = t
         //    cammina verso l'attrattore più vicino che cresce nel secondo;
         // 3. solo il resto arriva da fuori città o se ne va fuori città (con dissolvenza).
         // Una quota va a casa secondo ora e giorno (home-share.js), sempre nella stessa casa del quartiere dove si trova.
+        // Primo giro: per ogni quartiere presenze, pesi dei luoghi e gente fuori casa (serve a k su tutta la città)
+        const quartieri = [];
         fullKml.features.forEach(kmlFeature => {
             if (!kmlFeature?.properties?.poi_data_available) return;
             const { averagePresence } = calculateAveragePresenceForFeature(kmlFeature, poiData, timelineHourIndex);
             const state = getPresenceState(kmlFeature.id);
             // Peso di ogni luogo del quartiere in quest'ora: la sua affluenza (0–100, src/data/luoghi-core.js)
             const pesi = new Map();
+            let notte = false;
             if (averagePresence > 0) {
                 getLuoghiForFeature(kmlFeature).forEach(l => {
                     state.attrCoords.set(l.id, [l.lon, l.lat]);
@@ -1113,21 +1121,36 @@ export function updateAllPresencePoints(timelineHourIndex, initialVisibility = t
                 });
                 // [S] Nessun luogo attivo (notti dei feriali: i diari hanno meno di 30 casi e quei valori valgono 0):
                 // la gente resta divisa fra i luoghi come nell'ultima ora, invece di sparire. Quasi tutti sono a casa.
-                if (!pesi.size) state.at.forEach(attrId => pesi.set(attrId, (pesi.get(attrId) || 0) + 1));
+                if (!pesi.size) {
+                    notte = true;
+                    state.at.forEach(attrId => pesi.set(attrId, (pesi.get(attrId) || 0) + 1));
+                }
             }
-            // Persone attese a ogni luogo in quest'ora, in proporzione al peso
             const totale = [...pesi.values()].reduce((somma, w) => somma + w, 0);
+            const homeShare = homeShareFor(getResidentsSeen(kmlFeature), homeCurve, jsDayOfWeek, hour, averagePresence);
+            // Per la capienza: gente fuori casa e affluenza dei luoghi aperti (di notte nessuna: niente tetto)
+            const parte = { fuori: averagePresence * (1 - homeShare), C: notte ? 0 : totale };
+            quartieri.push({ kmlFeature, averagePresence, state, pesi, totale, homeShare, parte });
+        });
+        // Capienza [S] (src/data/capienza-core.js): k su tutta la città, mai sopra il tetto di capienza.json
+        const kCitta = capienzaKMax > 0 ? kConTetto(quartieri.map(q => q.parte), capienzaKMax) : Infinity;
+        // Secondo giro: posti ai luoghi e gente in giro di ogni quartiere
+        quartieri.forEach(({ kmlFeature, averagePresence, state, pesi, totale, homeShare, parte }) => {
+            // r = quota riempita: 1 quando i luoghi aperti bastano; all'alba, con pochi luoghi, meno di 1
+            const r = quotaRiempita(parte, kCitta);
+            // Persone attese a ogni luogo in quest'ora, in proporzione al peso: 30% dei presenti × r
             const targets = new Map();
             pesi.forEach((w, attrId) => {
-                const n = Math.round(w / totale * averagePresence * 0.3);
+                const n = Math.round(w / totale * averagePresence * 0.3 * r);
                 if (n > 0) targets.set(attrId, n);
             });
             const { movers, needs } = rebalanceInsideArea(state, targets);
             areas.push({
                 kmlFeature, state, movers, needs, averagePresence,
                 homes: getHomesForFeature(kmlFeature),
-                homeShare: homeShareFor(getResidentsSeen(kmlFeature), homeCurve, jsDayOfWeek, hour, averagePresence),
-                nRandom: pesi.size ? Math.round(averagePresence * 0.1) : 0
+                homeShare,
+                // In giro: il 10% più chi non trova posto ai luoghi
+                nRandom: pesi.size ? Math.round(averagePresence * (0.1 + 0.3 * (1 - r))) : 0
             });
         });
         transferBetweenAreas(areas);

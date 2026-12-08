@@ -174,3 +174,9 @@ Decisioni che non valgono più, barrate, con il perché e cosa le sostituisce. N
 - ~~Sound map con la gente entro 50 m fissi~~ → raggio del cerchio d'ascolto, come la musica (2026-12-08).
 - ~~Scala relativa UTCI giallo → marrone (YlOrBr)~~ → rosa → viola (RdPu): YlOrBr era già la mappa dell'altezza (2026-12-08).
 - ~~Scala relativa UTCI con i colori fissi e cerchi o quadrati di misura variabile~~ (idea dell'utente, valutata il 2026-12-08) → non fatta: i cerchi si confondono con i puntini delle persone; nei quadrati «più piccolo = si sta meglio» vale solo d'estate; costo di ridisegnare 12.496 celle a ogni cambio. L'utente ha scelto di tenere la rosa-viola.
+- ~~Puntini: sempre 30% dei presenti ai luoghi aperti e 10% in giro, a ogni ora~~ (fino al 2026-12-08) → all'alba il 30% si ammassava su uno o due luoghi: ora capienza con tetto kMax, chi avanza va in giro (`persone.md`).
+- ~~Capienza solo nel paper, tetto ≈ 0,984 calcolato dentro `persone_per_cella.mjs`, notte col tetto~~ (2026-12-08) → regola comune in `src/data/capienza-core.js`, tetto 1,0302 in `public/data/capienza.json`, notte senza tetto, anche nell'app.
+- ~~Energia per cella `log_lo` 2,11062, `log_hi` 4,23909~~ e ~~2,31927 / 4,21248~~ (2026-12-08) → 2,26735 e 4,08970 con capienza, tetto per cella e via di mezzo.
+- ~~Gente in casa: regola prudente pura (min(presenti, residenti visti × curva ISTAT))~~ (2026-12-08) → all'alba metteva fuori tutti quelli che i dati vedono svegliarsi: via di mezzo con la curva ISTAT (`persone.md`).
+- ~~Gente in giro: peso C della space syntax senza limite~~ (2026-12-08) → le celle di piazza prendevano fino a 20 volte la loro parte: tetto al 95° percentile del quartiere.
+- ~~Tetto della capienza 1,0302~~ (2026-12-08) → 0,7167, ricalcolato con la via di mezzo per la casa.

@@ -5,6 +5,8 @@
 //       dell'ultima ora che ne aveva [S], come nella mappa;
 //   1/4 "in giro" sulle celle costruite o pavimentate del quartiere, con la regola C+B di src/data/giro-core.js
 //       (space syntax da public/data/strade_sintassi.json e vicinanza ai luoghi aperti), come la mappa;
+//   capienza [S] (src/data/capienza-core.js, tetto in public/data/capienza.json): ai luoghi al massimo k × affluenza,
+//       k calcolato su tutta la città; chi avanza va in giro, come la mappa;
 //   chi è a casa (src/map/home-share.js con la curva ISTAT) non conta: sta dentro e non si sente.
 // Lo usano taratura_energia.mjs (scala dell'energia) e confronto_bussola.mjs (stati della settimana tipo).
 import fs from 'fs';
@@ -12,6 +14,7 @@ import Papa from 'papaparse';
 import * as turf from '@turf/turf';
 import { createServer } from 'vite';
 import { preparaGiro, pesiGiro } from '../src/data/giro-core.js';
+import { QUOTA_LUOGHI, kConTetto, quotaRiempita } from '../src/data/capienza-core.js';
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 export const CFG_PATH = new URL('../public/data/bussola.json', import.meta.url);
@@ -89,17 +92,19 @@ export function modello(moduli, cfg, attrattori) {
         return -1;
     }));
 
-    // Forma della folla: per quartiere, persone entro R da ogni cella per 1 persona del quartiere
+    // Forma della folla: per quartiere, persone entro R da ogni cella per 1 persona fuori casa del quartiere, in due
+    // pezzi: ai luoghi (shL) e in giro (shG), ciascuno con somma 1. La capienza (densita) decide quanto pesa ognuno.
+    // C = affluenza dei luoghi aperti del quartiere in quell'ora (0 di notte: regola della notte, niente tetto).
     const shape = Array.from({ length: 168 }, (_, wh) => areas.map((a, q) => {
-        const sh = new Float32Array(inside.length);
+        const shL = new Float32Array(inside.length), shG = new Float32Array(inside.length);
         const h = oraAttiva[q][wh];
-        if (h < 0) return sh; // nessun luogo in tutta la settimana: nessun puntino
+        if (h < 0) return { shL, shG, C: 0, vuoto: true }; // nessun luogo in tutta la settimana: nessun puntino
         const mine = perArea[q].filter(i => attrattori[i].affluenza[h] > 0);
         const C = mine.reduce((s, i) => s + attrattori[i].affluenza[h], 0);
-        mine.forEach(i => attrAround[i].forEach(k => { sh[pos.get(k)] += 0.75 * attrattori[i].affluenza[h] / C; }));
+        mine.forEach(i => attrAround[i].forEach(k => { shL[pos.get(k)] += attrattori[i].affluenza[h] / C; }));
         const wg = pesiGiro(giroPrep[q], wh);
-        streetAround[q].forEach((list, j) => list.forEach(k => { sh[pos.get(k)] += 0.25 * wg[j]; }));
-        return sh;
+        streetAround[q].forEach((list, j) => list.forEach(k => { shG[pos.get(k)] += wg[j]; }));
+        return { shL, shG, C: h === wh ? C : 0, vuoto: false };
     }));
     const notti = areas.map((a, q) => oraAttiva[q].filter((h, wh) => h !== wh).length);
 
@@ -117,18 +122,30 @@ export function modello(moduli, cfg, attrattori) {
         return somma.map((s, g) => Array.from(s, (x, h) => (quanti[g][h] ? x / quanti[g][h] : 0)));
     });
 
-    return { R, AREA_KM2: Math.PI * (R / 1000) ** 2, homeCurve, areas, residents, cells, inside, shape, notti, people, mediaTipo };
+    // Tetto della capienza dei luoghi (sound-lab/capienza.mjs); senza il file (null) la regola di prima: 3/4 ai luoghi, sempre
+    const kMax = fs.existsSync(new URL('../public/data/capienza.json', import.meta.url))
+        ? JSON.parse(read('../public/data/capienza.json')).k_max : null;
+
+    return { R, AREA_KM2: Math.PI * (R / 1000) ** 2, homeCurve, areas, residents, cells, inside, shape, notti, people, mediaTipo, kMax };
 }
 
-/** Persone fuori casa entro R da ogni cella dei quartieri, dato il numero di persone di ogni quartiere. */
+/** Persone fuori casa entro R da ogni cella dei quartieri, dato il numero di persone di ogni quartiere.
+ *  Capienza [S] (src/data/capienza-core.js): k su tutta la città con tetto m.kMax; ogni quartiere manda ai luoghi
+ *  3/4 × r di chi è fuori, il resto in giro. */
 export function densita(m, moduli, wh, jsDay, hour, presenze) {
     const dens = new Float32Array(m.inside.length);
-    m.areas.forEach((a, q) => {
+    const parti = m.areas.map((a, q) => {
         const v = presenze[q];
-        if (!(v > 0)) return;
-        const audible = 1 - moduli.casa.homeShareFor(m.residents[q], m.homeCurve, jsDay, hour, v);
-        const sh = m.shape[wh][q];
-        for (let i = 0; i < sh.length; i++) dens[i] += v * sh[i] * audible;
+        if (!(v > 0) || m.shape[wh][q].vuoto) return null;
+        return { fuori: v * (1 - moduli.casa.homeShareFor(m.residents[q], m.homeCurve, jsDay, hour, v)), C: m.shape[wh][q].C };
+    });
+    const k = m.kMax > 0 ? kConTetto(parti, m.kMax) : Infinity;
+    parti.forEach((p, q) => {
+        if (!p) return;
+        const { shL, shG } = m.shape[wh][q];
+        const aiLuoghi = QUOTA_LUOGHI * quotaRiempita(p, k);
+        const wl = p.fuori * aiLuoghi, wg = p.fuori * (1 - aiLuoghi);
+        for (let i = 0; i < dens.length; i++) dens[i] += wl * shL[i] + wg * shG[i];
     });
     return dens;
 }

@@ -37,7 +37,7 @@ const QGIS = '/Applications/QGIS-final-3_44_5.app/Contents';
 const OGR2OGR = path.join(QGIS, 'MacOS', 'ogr2ogr');
 const ENV = { ...process.env, PROJ_DATA: path.join(QGIS, 'Resources', 'qgis', 'proj'), GDAL_DATA: path.join(QGIS, 'Resources', 'qgis', 'gdal') };
 const STREET = new Set(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'E']); // come STREET_LCZ in map-layers.js
-const QUOTA_LUOGHI = 0.75, QUOTA_GIRO = 0.25; // 30% e 10% dei presenti nella mappa: 3/4 e 1/4 di chi è fuori
+import { QUOTA_LUOGHI, kConTetto, quotaRiempita } from '../src/data/capienza-core.js'; // 3/4 di chi è fuori ai luoghi (30% dei presenti nella mappa)
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 
 const args = process.argv.slice(2);
@@ -202,33 +202,26 @@ const partiOra = ({ g, h, js }, wh) => {
     });
     return { parti, mancante };
 };
-// --capienza [S]: un luogo attira la stessa gente in tutta la città, a parità di affluenza. Persone per punto
-// di affluenza k = 3/4 di chi è fuori in tutti i quartieri ÷ affluenza di tutti i luoghi, in quest'ora. Un quartiere
-// con pochi luoghi non riesce a "riempirli" con 3/4 della sua gente: chi avanza va in giro per le sue strade.
-// Capienza fissa [S] (2026-12-08): k non supera la sua mediana su tutte le ore. Prima, all'alba, con pochi luoghi aperti
-// k schizzava in alto e un solo bar aperto alle 6-7 prendeva metà della gente fuori casa del quartiere: la capienza di
-// un luogo non cresce perché gli altri sono chiusi, chi non ci sta resta per strada.
-const kDellOra = (parti) => QUOTA_LUOGHI * parti.reduce((s, p) => s + (p && p.C > 0 ? p.fuoriQ : 0), 0)
-    / parti.reduce((s, p) => s + (p ? p.C : 0), 0);
-let kMax = Infinity;
-if (CAPIENZA) {
-    const ks = ore.map(o => partiOra(o, ((o.js + 6) % 7) * 24 + o.h)).filter(r => !r.mancante)
-        .map(r => kDellOra(r.parti)).filter(Number.isFinite).sort((a, b) => a - b);
-    kMax = ks[Math.floor(ks.length / 2)];
-    log(`capienza: persone per punto di affluenza, mediana ${kMax.toFixed(3)} (tetto), massimo prima del tetto ${ks.at(-1).toFixed(3)}`);
-}
+// --capienza [S]: regola comune di src/data/capienza-core.js, tetto kMax da public/data/capienza.json
+// (sound-lab/capienza.mjs, mediana di k sulle ore vere), lo stesso della mappa. Un luogo attira la stessa gente in
+// tutta la città a parità di affluenza, ma non più del tetto: chi avanza va in giro per le strade del quartiere.
+// Notte: i quartieri senza luoghi attivi in quell'ora (divisione dell'ultima ora) non hanno tetto, come la mappa.
+const partiCap = (parti, wh) => parti.map(p => (p ? { fuori: p.fuoriQ, C: p.ha === wh ? p.C : 0 } : null));
+const kMax = CAPIENZA ? JSON.parse(read('../public/data/capienza.json')).k_max : Infinity;
+if (CAPIENZA) log(`capienza: tetto ${kMax} persone per punto di affluenza (public/data/capienza.json)`);
 
 ore.forEach((o, t) => {
     const wh = ((o.js + 6) % 7) * 24 + o.h; // 0 = lunedì 00:00, come la mappa
     const fuori = new Float32Array(N), casa = new Float32Array(N);
     const { parti, mancante } = partiOra(o, wh);
-    const kCitta = CAPIENZA ? Math.min(kDellOra(parti), kMax) : Infinity;
+    const pc = partiCap(parti, wh);
+    const kCitta = CAPIENZA ? kConTetto(pc, kMax) : Infinity;
     Q.forEach((q, qi) => {
         const p = parti[qi];
         if (!p) return;
         q.case_.forEach((w, k) => { casa[col.get(k)] += p.inCasa * w / q.totCase; });
         if (p.ha < 0) return; // nessun luogo in tutta la settimana: la mappa non mette nessuno fuori
-        const aiLuoghi = Math.min(QUOTA_LUOGHI * p.fuoriQ, kCitta * p.C);
+        const aiLuoghi = QUOTA_LUOGHI * p.fuoriQ * quotaRiempita(pc[qi], kCitta);
         p.attivi.forEach(l => { fuori[col.get(l.k)] += aiLuoghi * l.aff[p.ha] / p.C; });
         const inGiro = p.fuoriQ - aiLuoghi;
         const wg = q.pesiGiroOra(wh);
@@ -337,8 +330,9 @@ riepilogo.csv / riepilogo.gpkg (EPSG:3004, layer persone_per_cella), per cella:
   fuori_media, fuori_p90 (su un'ora ogni 7), fuori_max, casa_media, fuori_persone_ore (somma su tutte le ore valide),
   ora_punta = ora della settimana tipo con più gente fuori, ora_punta_media = persone medie in quell'ora.
 
-${pesoC ? `CON --sintassi (raggio ${RAGGIO} m): gente in giro con la regola C+B di src/data/giro-core.js: peso della cella = integrazione angolare × metri di rete pedonale (Hillier, movimento naturale) × (1 + 0,5 × vicinanza ai luoghi aperti). [F] principio, [S] parametri.\n` : ''}${CAPIENZA ? 'CON --capienza: un luogo attira la stessa gente in tutta la città a parità di affluenza, al massimo quanta ne attira in un’ora tipica (tetto = mediana delle ore); chi avanza va in giro per le strade. Le stazioni non sono luoghi di sosta (src/data/luoghi-core.js). [S]\n' : ''}Regole (come i puntini della mappa, senza caso): per quartiere e ora, presenze Blimp v; in casa v × quota ISTAT
-(regola "prudente", src/map/home-share.js) divisi fra gli edifici in proporzione ai residenti Meta; il resto
+${pesoC ? `CON --sintassi (raggio ${RAGGIO} m): gente in giro con la regola C+B di src/data/giro-core.js: peso della cella = integrazione angolare × metri di rete pedonale (Hillier, movimento naturale) × (1 + 0,5 × vicinanza ai luoghi aperti); nessuna cella pesa più del 95° percentile del suo quartiere (piazze). [F] principio, [S] parametri.\n` : ''}${CAPIENZA ? `CON --capienza (src/data/capienza-core.js): un luogo attira la stessa gente in tutta la città a parità di affluenza, al massimo ${kMax} persone per punto di affluenza (tetto = mediana delle ore vere, public/data/capienza.json, lo stesso della mappa); chi avanza va in giro per le strade. Di notte (nessun luogo attivo nel quartiere) nessun tetto. Le stazioni non sono luoghi di sosta (src/data/luoghi-core.js). [S]\n` : ''}Regole (come i puntini della mappa, senza caso): per quartiere e ora, presenze Blimp v; in casa v × quota ISTAT
+(src/map/home-share.js: regola "prudente", residenti visti di notte × quota ISTAT, e dove mette in casa meno della
+quota ISTAT, media fra le due [S]) divisi fra gli edifici in proporzione ai residenti Meta; il resto
 3/4 ai luoghi OSM aperti in proporzione all'affluenza (diari ISTAT), 1/4 sulle celle costruite o
 pavimentate (LCZ 1-10, E). [S] scelte nostre: 3/4 e 1/4, regola della notte, disco di 10 m ignorato.
 `);

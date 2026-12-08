@@ -7,6 +7,8 @@
 //   node sound-lab/confronto_bussola.mjs                       luoghi OSM, energia_cella di bussola.json
 //   node sound-lab/confronto_bussola.mjs --prima <file.json> <log_lo> <log_hi>
 //        aggiunge lo scenario «prima»: attrattori { punti: [{ lon, lat, affluenza: [168] }] } e la sua taratura
+//   node sound-lab/confronto_bussola.mjs --prima-senza-capienza <log_lo> <log_hi>
+//        scenario «prima»: luoghi OSM senza il tetto della capienza (public/data/capienza.json), con la sua taratura
 //   --passo N   una cella su N (più veloce; predefinito 1, tutte)
 import fs from 'fs';
 import { CFG_PATH, moduliDelSito, caricaAttrattori, modello, densita } from './folla_attesa.mjs';
@@ -21,10 +23,13 @@ const { sunElevation, romeTime, localEnergy, cellTraits, cellClimate, weatherAt,
 const scenari = [];
 const prima = arg('--prima', 3);
 if (prima) scenari.push({ nome: 'prima', file: prima[0], energia: { ...cfg.energia_cella, log_lo: +prima[1], log_hi: +prima[2] } });
+const primaSenzaCap = arg('--prima-senza-capienza', 2);
+if (primaSenzaCap) scenari.push({ nome: 'prima', file: null, senzaCapienza: true, energia: { ...cfg.energia_cella, log_lo: +primaSenzaCap[0], log_hi: +primaSenzaCap[1] } });
 scenari.push({ nome: 'dopo', file: null, energia: cfg.energia_cella });
 scenari.forEach(s => {
     s.attrattori = caricaAttrattori(moduli, s.file);
     s.m = modello(moduli, cfg, s.attrattori);
+    if (s.senzaCapienza) s.m.kMax = null;
 });
 const m0 = scenari[0].m;
 const celle = m0.inside.filter((k, i) => i % passo === 0);

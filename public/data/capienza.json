@@ -1,0 +1,17 @@
+{
+  "k_max": 0.7167,
+  "marcatura": "[S]",
+  "unita": "persone fuori casa (scala delle presenze Blimp) ai luoghi per punto di affluenza (0–100, src/data/luoghi-core.js)",
+  "regola": "k = 3/4 × gente fuori casa di tutti i quartieri ÷ affluenza di tutti i luoghi aperti; tetto = mediana di k sulle ore vere; quartieri senza luoghi attivi esclusi (src/data/capienza-core.js)",
+  "ore_usate": 4940,
+  "ore_mancanti": 1,
+  "periodo": "2024-06-01 → 2025-02-01",
+  "k_10_50_90_max": [
+    0.343,
+    0.717,
+    2.535,
+    33.343
+  ],
+  "script": "sound-lab/capienza.mjs",
+  "calcolato": "2026-12-08"
+}

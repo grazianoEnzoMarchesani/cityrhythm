@@ -13,6 +13,10 @@
 //   entro 3·LAMBDA, A_max = massimo di A fra le celle del quartiere in quell'ora.
 export const BETA = 0.5;      // [S] al massimo +50% vicino ai luoghi più vivi
 export const LAMBDA_M = 100;  // [S] ~un isolato: la spinta si dimezza in circa 70 m
+// Tetto per cella [S] (2026-12-08): nessuna cella pesa più del 95° percentile dei pesi C del suo quartiere. Le celle
+// con la rete fitta (piazze, incroci: tanti metri di segmenti) prendevano fino a 20 volte la loro parte e all'alba,
+// con la capienza, la gente in giro si ammucchiava su tre celle di una sola strada.
+export const C_PERCENTILE_TETTO = 0.95;
 const LAT0 = 42.85, MX = 111320 * Math.cos(LAT0 * Math.PI / 180), MY = 110570;
 
 /**
@@ -29,8 +33,12 @@ export function preparaGiro(celle, luoghi) {
         });
         return out;
     });
-    const totC = celle.reduce((s, c) => s + (c.C > 0 ? c.C : 0), 0);
-    return { celle, luoghi, vicini, uniforme: !(totC > 0) };
+    const pos = celle.map(c => (c.C > 0 ? c.C : 0));
+    const ord = pos.filter(x => x > 0).sort((a, b) => a - b);
+    const tetto = ord.length ? ord[Math.floor(C_PERCENTILE_TETTO * (ord.length - 1))] : 0;
+    const Cpeso = pos.map(x => Math.min(x, tetto));
+    const totC = Cpeso.reduce((s, x) => s + x, 0);
+    return { celle, Cpeso, luoghi, vicini, uniforme: !(totC > 0) };
 }
 
 /**
@@ -52,7 +60,7 @@ export function pesiGiro(prep, ora) {
     }
     let tot = 0;
     for (let k = 0; k < n; k++) {
-        const C = prep.celle[k].C > 0 ? prep.celle[k].C : 0;
+        const C = prep.Cpeso[k];
         w[k] = C * (1 + (Amax > 0 ? BETA * A[k] / Amax : 0));
         tot += w[k];
     }
