@@ -14,6 +14,12 @@
 // punta del luogo), quindi un bar e una farmacia al loro massimo pesano uguale. La corrispondenza fra tipo OSM e
 // profilo dei diari è un'ipotesi [H] (sound-lab/luoghi_osm.py).
 
+// Profili che non sono luoghi di sosta [S] (2026-12-08): «spostamenti» (MAIN 63-64, viaggi per lavoro e studio) conta chi
+// viaggia, in auto, a piedi o in treno, cioè gente per strada, non in attesa alla stazione. Prima le 6 stazioni lo usavano:
+// ogni luogo vale 100 nella sua ora di punta, e alle 7 la fermata di San Filippo, quasi unica aperta nel quartiere, prendeva
+// in media più di metà della gente fuori casa del quartiere (574 persone). Ora quella gente sta in giro sulle strade (C+B).
+const PROFILI_NON_DI_SOSTA = new Set(['spostamenti']);
+
 /**
  * @param {object} luoghi - FeatureCollection di luoghi_osm.geojson (con `aperture` e `categorie`)
  * @param {object} profili - contenuto di profili_luoghi.json
@@ -35,6 +41,7 @@ export function preparaLuoghi(luoghi, profili) {
     const risultato = [];
     luoghi.features.forEach(f => {
         const p = f.properties;
+        if (PROFILI_NON_DI_SOSTA.has(p.profilo)) return;
         const q = profili.profili?.[p.profilo]?.quota;
         if (!q) return;
         const a = apertura(f), s = somma.get(p.profilo), n = quanti.get(p.profilo);

@@ -3,10 +3,12 @@
 // (src/map/map-layers.js), senza arrotondamenti né identità (sound-lab/folla_attesa.mjs):
 //   3/4 delle persone del quartiere ai luoghi che attirano gente, in proporzione alla loro affluenza
 //       (luoghi OpenStreetMap con l'affluenza di src/data/luoghi-core.js);
-//   1/4 "in giro" uniformemente sulle celle costruite o pavimentate del quartiere;
+//   1/4 "in giro" sulle strade del quartiere con la regola C+B (src/data/giro-core.js);
 //   chi è a casa (regola di src/map/home-share.js con la curva ISTAT) non conta: sta dentro e non si sente.
 // Poi prende il 10° e il 90° percentile delle ore di luce (sole sopra night_sun_deg), sulle celle
-// dentro i quartieri, e li scrive in bussola.json → energia_cella.
+// dentro i quartieri dove c'è almeno qualcuno, e li scrive in bussola.json → energia_cella.
+// Solo celle non vuote [S] (2026-12-08): con la regola C+B la gente sta sulle strade e il 12% dei valori è zero; il 10°
+// percentile finiva a 0 e una sola persona entro 50 m dava già energia media. Le celle vuote restano a −1 (log 0 < log_lo).
 // Uso, dalla radice del progetto:  node sound-lab/taratura_energia.mjs
 //   --prova                  stampa i valori senza scrivere bussola.json
 //   --attrattori <file.json> usa altri attrattori ({ punti: [{ lon, lat, affluenza: [168] }] }), per i confronti
@@ -34,13 +36,14 @@ for (const key of met.time) {
     for (let i = 0; i < dens.length; i += 3) logs.push(Math.log10(dens[i] / m.AREA_KM2 + 1)); // una cella su 3
 }
 logs.sort((a, b) => a - b);
-const pct = p => logs[Math.floor(p * (logs.length - 1))];
+const pieni = logs.filter(l => l > 0);
+const pct = p => pieni[Math.floor(p * (pieni.length - 1))];
 const lo = pct(0.1), hi = pct(0.9);
 const fmt = l => Math.round(10 ** l - 1).toLocaleString('it-IT');
 console.log(`${attrattori.length} attrattori, ${m.inside.length} celle nei quartieri, ${logs.length.toLocaleString('it-IT')} valori (ore di luce, una cella su 3)`);
 console.log(`persone/km² entro ${m.R} m: 10° perc. ${fmt(lo)} (≈ ${((10 ** lo - 1) * m.AREA_KM2).toFixed(1)} persone), `
     + `90° perc. ${fmt(hi)} (≈ ${((10 ** hi - 1) * m.AREA_KM2).toFixed(1)} persone)`);
-console.log('quote:', [0.25, 0.5, 0.75].map(p => `${p * 100}% ${fmt(pct(p))}`).join(' · '), '· zero:', (logs.filter(l => l === 0).length / logs.length * 100).toFixed(0) + '%');
+console.log('quote (celle non vuote):', [0.25, 0.5, 0.75].map(p => `${p * 100}% ${fmt(pct(p))}`).join(' · '), '· vuote, escluse:', (logs.filter(l => l === 0).length / logs.length * 100).toFixed(0) + '%');
 console.log('ore della settimana tipo senza luoghi attivi, per quartiere:', m.areas.map((a, q) => `${a.name.replace('Ascoli - ', '')} ${m.notti[q]}`).join(', '));
 console.log(`log_lo ${lo.toFixed(5)}, log_hi ${hi.toFixed(5)}`);
 if (!prova) {

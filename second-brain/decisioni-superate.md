@@ -167,3 +167,10 @@ Decisioni che non valgono più, barrate, con il perché e cosa le sostituisce. N
 - ~~Selettore della musica nascosto fuori da `DEBUG_MODE` (sempre Sottotraccia) e visibile solo a musica accesa~~ → dal 2026-10-12 il pubblico sceglie fra **Scale** e **Classica**, anche a musica spenta, su richiesta di una collega; IA e metronomi restano in debug (`audio.md`).
 - ~~Modo di partenza Sottotraccia (Scale)~~ → **Classica** dal 2026-10-13; le Scale restano scelta opzionale (richiesta dell'utente).
 - ~~Dettagli «Come suona» con una frase unica su Sottotraccia («IA e classica sono brani già registrati»)~~ → un blocco per modo (2026-10-12).
+
+- ~~Solo `Lcz_neurali 2/FETCH+simoneAP/unified/lcz_grid_30m_lcz_params.gpkg` (progetto QGIS di Simone, EPSG:3004, tabelle verificate dall'utente). Celle native da 3…~~ → **LCZ v8** dell'autore (`lcz_final`) dal 2026-12-08, con somme a 100 e rischio UHI dalla tabella dell'utente (`mappa.md`).
+- ~~Gente in giro distribuita uniforme sulle celle di strada del quartiere~~ → regola C+B (space syntax + vicinanza ai luoghi aperti) dal 2026-12-08 (`persone.md`).
+- ~~Posizione dei puntini con `hash01(k + ':x')` e `hash01(k + ':y')`~~ → `hashMix01`: con FNV-1a i puntini stavano su diagonali a 45° (2026-12-08).
+- ~~Sound map con la gente entro 50 m fissi~~ → raggio del cerchio d'ascolto, come la musica (2026-12-08).
+- ~~Scala relativa UTCI giallo → marrone (YlOrBr)~~ → rosa → viola (RdPu): YlOrBr era già la mappa dell'altezza (2026-12-08).
+- ~~Scala relativa UTCI con i colori fissi e cerchi o quadrati di misura variabile~~ (idea dell'utente, valutata il 2026-12-08) → non fatta: i cerchi si confondono con i puntini delle persone; nei quadrati «più piccolo = si sta meglio» vale solo d'estate; costo di ridisegnare 12.496 celle a ogni cambio. L'utente ha scelto di tenere la rosa-viola.

@@ -330,7 +330,7 @@ export function getPoiDateRange() {
 }
 
 /**
- * Loads the LCZ cells (30 m vector grid, GeoJSON from sound-lab/estrai_lcz.py).
+ * Loads the LCZ cells (30 m vector grid, GeoJSON from sound-lab/lcz_v8_sito.mjs).
  * Copies lcz_class -> LCZ and lcz_vulnerability -> 'UHI risk' for the map styles;
  * all other fields are kept for the cell popup.
  * @returns {Promise<Array<object>>} A promise that resolves with the lczVitalityDataStore array.

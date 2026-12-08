@@ -1,7 +1,7 @@
 // ui-layer-controls.js
 import { NOMI_STATI } from '../data/stati-nomi.js';
 import { SOUND_STATE_COLORS } from '../data/sound-colors.js';
-import { refreshPresencePoints, setLayerVisibility, updateAllPresencePoints, addLczVitalityLayer, removeLczVitalityLayer, updateLczVitalityVisualization, setLczLayerOpacity, setUhiDynamicVisibility, getLczLegend, setLczHighlight, setCellsOnTop } from '../map/map-layers.js';
+import { refreshPresencePoints, setLayerVisibility, updateAllPresencePoints, addLczVitalityLayer, removeLczVitalityLayer, updateLczVitalityVisualization, setLczLayerOpacity, setUhiDynamicVisibility, getLczLegend, setLczHighlight, setCellsOnTop, getUtciScala, setUtciScala } from '../map/map-layers.js';
 import { KML_LAYER_ID, CROWDED_LAYER_ID, PRESENCE_POINTS_LAYER_ID, DEBUG_MODE, MAP_STYLES } from '../data/config.js';
 import { PRESENCE_COLOR_VARIABLES, setPresenceColorBy } from '../map/presence-colors.js';
 import { coloreSuono, POSIZIONE_STATI } from '../compass/sound-color.js';
@@ -263,6 +263,7 @@ function renderLczLegend(view) {
     const voce = VISTE_CELLE.flatMap(([, viste]) => viste).find(v => v[0] === view);
     const unita = info.kind === 'ramp' && info.unit ? ` · ${info.unit}` : '';
     legend.append(span('legend-title', (voce ? voce[3] : view) + unita));
+    if (view === 'utci') legend.append(utciScaleChooser());
     if (info.kind === 'categories') legend.append(categoriesLegend(info));
     else if (info.kind === 'ramp') legend.append(rampLegend(info));
     else legend.append(soundGradientLegend(), notteLegendItem(info.colors.notte));
@@ -272,6 +273,33 @@ function renderLczLegend(view) {
     legend.append(hint);
     updateLegendHint();
 }
+
+// UTCI: scala dei colori fissa (fasce ufficiali di stress termico) o relativa (celle sullo schermo, a quest'ora)
+function utciScaleChooser() {
+    const gruppo = document.createElement('div');
+    gruppo.className = 'seg utci-scale';
+    gruppo.setAttribute('role', 'group');
+    gruppo.setAttribute('aria-label', 'Scala dei colori');
+    [['fissa', 'Fissa'], ['relativa', 'Relativa']].forEach(([modo, nome]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = nome;
+        b.setAttribute('aria-pressed', String(getUtciScala() === modo));
+        b.title = modo === 'fissa' ? 'Colori delle fasce di stress termico, uguali a ogni ora'
+            : 'Colori adattati alle celle che vedi: si notano meglio le differenze';
+        b.addEventListener('click', () => {
+            if (getUtciScala() === modo) return;
+            setUtciScala(modo);
+            renderLczLegend('utci');
+        });
+        gruppo.append(b);
+    });
+    return gruppo;
+}
+// La scala relativa cambia con l'ora e con la parte di mappa visibile: la legenda la segue
+document.addEventListener('utciScalaAggiornata', () => {
+    if (lczView === 'utci' && getUtciScala() === 'relativa' && lczVitalityToggle?.checked) renderLczLegend('utci');
+});
 
 // Categorie: una colonna allineata. Per le LCZ, prima le zone costruite (1–10), poi suolo, verde e acqua (A–G)
 function categoriesLegend(info) {
@@ -304,7 +332,7 @@ function rampLegend(info) {
     const { stops } = info;
     const last = stops.length - 1;
     const unita = info.unit && !info.unit.includes('–') ? ` ${info.unit}` : '';
-    const numero = t => String(t).replace('-', '−');
+    const numero = t => t.toLocaleString('it-IT', { maximumFractionDigits: 1 }).replace('-', '−');
     // Solo gli stop con etichetta fanno da confine: quello senza etichetta resta dentro la sua fascia
     const etichettate = stops.flatMap((s, i) => (s.label === null ? [] : [i]));
     const bar = document.createElement('div');

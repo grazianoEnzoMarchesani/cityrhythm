@@ -17,7 +17,14 @@ export const LUOGHI_URL = DATA_BASE + 'luoghi_osm.geojson';
 export const PROFILI_LUOGHI_URL = DATA_BASE + 'profili_luoghi.json';
 // Credito dei luoghi (ODbL: attribuzione obbligatoria); la citazione dei diari IPUMS MTUS sta nei crediti degli edifici
 export const LUOGHI_CREDITO = 'Luoghi e orari di apertura: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>)';
-// Celle LCZ da 30 m, area dei quartieri (vedi sound-lab/estrai_lcz.py)
+// Credito delle celle LCZ v8 (si vede solo con le celle accese). ESA WorldCover è CC BY 4.0 (attribuzione obbligatoria),
+// il Copernicus Land Monitoring Service chiede la sua; EUBUCCO viene da OpenStreetMap per l'Italia (ODbL).
+export const LCZ_CREDITO = 'Celle LCZ: LCZ Ascoli v8 (G. E. Marchesani, Unicam) da '
+    + '<a href="https://eubucco.com">EUBUCCO v0.2</a> (Milojevic-Dupont et al. 2023), '
+    + '<a href="https://esa-worldcover.org">ESA WorldCover</a> © ESA WorldCover project 2021, con dati Copernicus Sentinel modificati (2021) (<a href="https://creativecommons.org/licenses/by/4.0/deed.it">CC BY 4.0</a>), '
+    + 'Tree Cover Density 2024 © Unione europea, <a href="https://land.copernicus.eu">Copernicus Land Monitoring Service</a>, EEA, '
+    + 'parametri FETCH, classi urbane con OpenJev';
+// Celle LCZ da 30 m, area dei quartieri (vedi sound-lab/lcz_v8_sito.mjs; prima sound-lab/estrai_lcz.py)
 export const LCZ_GEOJSON_URL = DATA_BASE + 'lcz_ascoli.geojson';
 // Bussola emotiva: parametri (scritti anche da sound-lab/compass.py) e meteo orario Open-Meteo
 export const BUSSOLA_URL = DATA_BASE + 'bussola.json';
@@ -25,6 +32,8 @@ export const BUSSOLA_URL = DATA_BASE + 'bussola.json';
 export const PICK_GIORNI_URL = DATA_BASE + 'pick_giorni.bin';
 export const METEO_URL = DATA_BASE + 'meteo_ascoli.json';
 export const HOME_SHARE_URL = DATA_BASE + 'quota_in_casa.json'; // quota in casa per giorno e ora (ISTAT via IPUMS MTUS)
+// Peso C della gente in giro per cella: space syntax della rete pedonale OSM (sound-lab/space_syntax.mjs, regola in src/data/giro-core.js)
+export const STRADE_SINTASSI_URL = DATA_BASE + 'strade_sintassi.json';
 // Brani, suoni urbani e mix della mappa sonora (preparati in sound-lab/)
 export const AUDIO_BASE = import.meta.env.BASE_URL + 'audio/';
 
@@ -429,6 +438,14 @@ export const UTCI_RAMP = [
   [-13, '#2364b4', '−13'], [0, '#8cc8ec', '0'], [9, '#b9e0a5', '9'], [17.5, '#66bd63', null],
   [26, '#fee08b', '26'], [32, '#f46d43', '32'], [38, '#d7191c', '38'], [46, '#6e0000', '46 °C']
 ];
+// Scala relativa della mappa UTCI [S] (2026-12-08): rampa stirata fra il valore più basso e il più alto
+// delle celle sullo schermo (2° e 98° percentile), da chiaro (più fresco qui) a scuro (più caldo qui).
+// Colori diversi dalla scala fissa apposta: il verde vorrebbe dire «nessuno stress» anche dove non lo è.
+// Rampa RdPu (ColorBrewer): l'unica famiglia chiaro→scuro non usata da altre mappe (YlOrBr è l'altezza z_h,
+// OrRd l'ammettenza, Reds l'edificato; la mappa sonora usa verde acqua, lilla e arancio).
+export const UTCI_RAMP_RELATIVA = ['#feebe2', '#fcc5c0', '#fa9fb5', '#f768a1', '#c51b8a', '#7a0177'];
+export const UTCI_RELATIVA_PERCENTILI = [0.02, 0.98];
+export const UTCI_RELATIVA_SPAN_MIN = 1; // °C: sotto 1 °C di differenza la scala non si stira oltre
 // Stati della bussola: riga = piacevolezza (sereno verde-azzurro, neutro grigio-viola, opprimente arancio-rosso),
 // colonna = energia (poca gente chiaro, tanta gente scuro). Stessa griglia di bussola.json.
 export { SOUND_STATE_COLORS } from './sound-colors.js'; // in un file puro, per i test in Node

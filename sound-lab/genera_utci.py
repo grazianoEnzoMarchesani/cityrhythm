@@ -17,7 +17,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def termini():
     # si legge solo il testo del sorgente: pythermalcomfort non va importato (numba vuole numpy < 2.3)
-    pkg = importlib.util.find_spec("pythermalcomfort").submodule_search_locations[0]
+    spec = importlib.util.find_spec("pythermalcomfort")
+    if spec is None:
+        # senza pythermalcomfort (2026-12-08): stessi termini, dal file JS che questo script ha già generato,
+        # così compass.py e clima.py girano con solo numpy, pandas e shapely
+        js = open(os.path.join(HERE, "..", "src", "compass", "utci-coeff.js")).read()
+        return json.loads(js[js.index("[", js.index("UTCI_TERMS")):js.rindex("]") + 1])
+    pkg = spec.submodule_search_locations[0]
     src = open(os.path.join(pkg, "models", "utci.py")).read()
     fn = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef) and n.name == "_utci_optimized")
     expr = next(n for n in ast.walk(fn) if isinstance(n, ast.Return)).value

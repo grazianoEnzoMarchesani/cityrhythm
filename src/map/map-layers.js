@@ -4,14 +4,15 @@ import { cellPopupHtml, LCZ_NAMES, UHI_NAMES } from '../ui/cell-popup.js';
 // src/map/map-layers.js
 import { getMapInstance, isMapReady, whenMapReady, getBaseStyle, setWhiteOverCellsHidden, CELLS_UNDER_ID } from './map-setup.js';
 import {
-    KML_SOURCE_ID, KML_LAYER_ID, QUARTIERI_CREDITO,
+    KML_SOURCE_ID, KML_LAYER_ID, QUARTIERI_CREDITO, LCZ_CREDITO,
     PRESENCE_POINTS_SOURCE_ID, PRESENCE_POINTS_LAYER_ID,
     CROWDED_SOURCE_ID, CROWDED_LAYER_ID,
     SPOTS_SOURCE_ID, SPOTS_LAYER_ID,
     LCZ_VITALITY_SOURCE_ID, LCZ_VITALITY_LAYER_ID,
-    MAP_DATA_BASE, HOME_SHARE_URL, PRESENCE_HOME_OPACITY, PRESENCE_HOME_RADIUS, PRESENCE_MOVE_MS, PRESENCE_EXIT_METERS,
+    MAP_DATA_BASE, HOME_SHARE_URL, STRADE_SINTASSI_URL, PRESENCE_HOME_OPACITY, PRESENCE_HOME_RADIUS, PRESENCE_MOVE_MS, PRESENCE_EXIT_METERS,
     PRESENCE_STAGGER, PRESENCE_BEND_MAX_M, PRESENCE_WIGGLE_PX, PRESENCE_WIGGLE_MIN_M, PRESENCE_WIGGLE_MAX_M,
     PRESENCE_WIGGLE_STEP_PX, MAP_STYLES, LCZ_DATA_VIEWS, UTCI_BANDS, UTCI_RAMP, SOUND_STATE_COLORS,
+    UTCI_RAMP_RELATIVA, UTCI_RELATIVA_PERCENTILI, UTCI_RELATIVA_SPAN_MIN,
     DEBUG_MODE // <-- aggiunto
 } from '../data/config.js';
 
@@ -49,8 +50,9 @@ function presencePaint(colored) {
         'circle-stroke-opacity': ['*', s.CIRCLE_STROKE_OPACITY, FADE, HOME_DIM]
     };
 }
-import { calculateAveragePresenceForFeature, generatePointsForFeature, perlin2d, hash01, getWeekIndex, getDateTimeFromIndex } from '../utils/utils.js';
+import { calculateAveragePresenceForFeature, generatePointsForFeature, perlin2d, hash01, hashMix01, getWeekIndex, getDateTimeFromIndex } from '../utils/utils.js';
 import { residentsSeenAtNight, homeShareFor } from './home-share.js';
+import { preparaGiro, pesiGiro } from '../data/giro-core.js';
 import { applyPresenceColors, getPreviousPersonColor } from './presence-colors.js';
 import { getFullKmlGeoJson, getPoiData, getLuoghi, getLczVitalityData, getDisplayGeometry } from '../data/data-loader.js';
 import { addMapInteraction } from './map-interaction.js';
@@ -572,7 +574,10 @@ function ensureHomesLoaded() {
     if (homesLoading) return;
     homesLoading = Promise.all([
         fetch(HOME_SHARE_URL).then(r => r.json()).then(j => { homeCurve = j.quota_in_casa; }),
-        fetch(MAP_DATA_BASE + 'gba_ascoli.geojson').then(r => r.json())
+        fetch(MAP_DATA_BASE + 'gba_ascoli.geojson').then(r => r.json()),
+        // Space syntax per la gente in giro (regola C+B): senza il file si resta alla divisione uniforme
+        fetch(STRADE_SINTASSI_URL).then(r => r.json()).then(j => { stradeSintassi = j.celle; streetCellsByFeature.clear(); giroPerQuartiere.clear(); })
+            .catch(e => console.warn('Space syntax non caricata, gente in giro uniforme:', e))
     ])
         .then(([, gj]) => {
             // Peso = residenti stimati da Meta (campo res, sound-lab/residenti_meta.py): capannoni, chiese
@@ -638,9 +643,11 @@ function insideBuilding(lon, lat) {
 // Il numero del tentativo va prima di ':x': in coda, con hash01, i tentativi erano allineati (6,7% dentro).
 const STREET_TRIES = 24;
 function streetPosition(key, [w, s, e, n]) {
+    // x e y con hashMix01: con hash01 (FNV-1a) le chiavi k + ':x' e k + ':y' danno numeri legati, e i puntini di una
+    // stessa cella stavano su 2 sole diagonali a 45° (visibile da quando la regola C+B concentra la gente, 2026-12-08).
     const at = (t) => {
         const k = t ? key + ':strada' + t : key;
-        return [w + hash01(k + ':x') * (e - w), s + hash01(k + ':y') * (n - s)];
+        return [w + hashMix01(k + ':x') * (e - w), s + hashMix01(k + ':y') * (n - s)];
     };
     for (let t = 0; t < STREET_TRIES; t++) {
         const p = at(t);
@@ -652,6 +659,7 @@ function streetPosition(key, [w, s, e, n]) {
 // Celle LCZ del quartiere dove si cammina: costruite (1–10) o pavimentate (E). Riquadri [w, s, e, n].
 const STREET_LCZ = new Set(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'E']);
 const streetCellsByFeature = new Map();
+let stradeSintassi = null; // id cella → peso C (space syntax), da STRADE_SINTASSI_URL
 function getStreetCellsForFeature(kmlFeature) {
     if (streetCellsByFeature.has(kmlFeature.id)) return streetCellsByFeature.get(kmlFeature.id);
     const lcz = getLczVitalityData();
@@ -663,11 +671,37 @@ function getStreetCellsForFeature(kmlFeature) {
         const b = turf.bbox(cell);
         const c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
         if (c[0] < minLon || c[0] > maxLon || c[1] < minLat || c[1] > maxLat) return;
-        if (turf.booleanPointInPolygon(c, kmlFeature.geometry)) cells.push(b);
+        if (turf.booleanPointInPolygon(c, kmlFeature.geometry)) cells.push({ b, c, C: stradeSintassi?.[cell.properties.id] ?? 0 });
     });
-    const result = cells.length ? cells : null;
+    // Con la space syntax la gente in giro sta solo sulle celle attraversate dalla rete pedonale (se ce n'è almeno una)
+    const conRete = cells.filter(x => x.C > 0);
+    const scelte = stradeSintassi && conRete.length ? conRete : cells.map(x => ({ ...x, C: 0 })) // C tutti 0 = divisione uniforme di prima;
+    const result = scelte.length ? scelte : null;
     streetCellsByFeature.set(kmlFeature.id, result);
     return result;
+}
+
+// Cella di una persona in giro: scelta pesata con la regola C+B (src/data/giro-core.js), sempre con lo stesso numero
+// hash01(chiave:cella) per persona: se i pesi cambiano con l'ora, la persona si sposta verso la cella che cresce.
+const giroPerQuartiere = new Map(); // id quartiere → { prep, ora, cum }
+function streetCellFor(kmlFeature, cells, ora, key) {
+    let g = giroPerQuartiere.get(kmlFeature.id);
+    if (!g || g.cells !== cells) {
+        const luoghi = getLuoghiForFeature(kmlFeature);
+        g = { cells, prep: preparaGiro(cells, luoghi), ora: -1, cum: null };
+        giroPerQuartiere.set(kmlFeature.id, g);
+    }
+    if (g.ora !== ora) {
+        const w = pesiGiro(g.prep, ora);
+        g.cum = new Float64Array(w.length);
+        let s = 0;
+        for (let i = 0; i < w.length; i++) { s += w[i]; g.cum[i] = s; }
+        g.ora = ora;
+    }
+    const r = hash01(key + ':cella') * g.cum[g.cum.length - 1];
+    let lo = 0, hi = g.cum.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (g.cum[mid] < r) lo = mid + 1; else hi = mid; }
+    return cells[lo].b;
 }
 
 // Casa della persona: edificio scelto in proporzione ai residenti, più qualche metro a caso per non sovrapporre i puntini.
@@ -1143,7 +1177,7 @@ export function updateAllPresencePoints(timelineHourIndex, initialVisibility = t
             if (streetCells) {
                 for (let i = 0; i < nRandom; i++) {
                     const key = `${kmlFeature.id}:giro:${i}`;
-                    const [lon, lat] = streetPosition(key, streetCells[Math.floor(hash01(key + ':cella') * streetCells.length)]);
+                    const [lon, lat] = streetPosition(key, streetCellFor(kmlFeature, streetCells, ora, key));
                     placePerson(key, lon, lat, {
                         kmlFeatureId: kmlFeature.id,
                         isStatic: false,
@@ -1515,7 +1549,8 @@ export function addLczVitalityLayer(initialVisibility = true, visualizationType 
         if (!map.getSource(LCZ_VITALITY_SOURCE_ID)) map.addSource(LCZ_VITALITY_SOURCE_ID, {
             type: 'geojson',
             data: geoJsonData,
-            promoteId: 'id'
+            promoteId: 'id',
+            attribution: LCZ_CREDITO
         });
 
         // Determina i colori in base al tipo di visualizzazione
@@ -1589,8 +1624,9 @@ function getLczFillColor(type) {
     if (type === 'LCZ') return MAP_STYLES.LCZ_VITALITY.LCZ_COLORS;
     if (type === 'utci') {
         const v = ['feature-state', 'utci'];
+        const stops = utciScala === 'relativa' && utciRange ? stopsRelativi(utciRange) : UTCI_RAMP;
         return ['case', ['==', ['typeof', v], 'number'],
-            ['interpolate-lab', ['linear'], v, ...UTCI_RAMP.flatMap(([t, c]) => [t, ['to-color', c]])],
+            ['interpolate-lab', ['linear'], v, ...stops.flatMap(([t, c]) => [t, ['to-color', c]])],
             'rgba(0,0,0,0)'];
     }
     if (type === 'stato') {
@@ -1608,6 +1644,63 @@ function getLczFillColor(type) {
     ];
 }
 
+// --- Scala dei colori dell'UTCI: fissa (fasce ufficiali di stress) o relativa (celle sullo schermo, a quest'ora) [S] ---
+let utciScala = 'fissa';
+let utciRange = null; // [minimo, massimo] in °C della scala relativa, dalle celle visibili
+let moveendAgganciato = false;
+export const getUtciScala = () => utciScala;
+/** Sceglie la scala dei colori dell'UTCI: 'fissa' o 'relativa'. */
+export function setUtciScala(modo) {
+    utciScala = modo === 'relativa' ? 'relativa' : 'fissa';
+    utciRange = null;
+    aggiornaScalaUtci(true);
+}
+const stopsRelativi = ([lo, hi]) => UTCI_RAMP_RELATIVA.map((c, i) => [lo + (hi - lo) * i / (UTCI_RAMP_RELATIVA.length - 1), c]);
+
+/** 2° e 98° percentile dell'UTCI delle celle col centro sullo schermo (o null se non ce ne sono di calcolate). */
+function calcolaRangeUtci() {
+    const cm = lastCellMap;
+    if (!cm || !isMapReady()) return null;
+    const map = getMapInstance();
+    const b = map.getBounds(), w = b.getWest(), e = b.getEast(), s = b.getSouth(), n = b.getNorth();
+    const centri = centriCelle(), valori = [];
+    for (let k = 0; k < cm.utci.length; k++) {
+        const u = cm.utci[k], c = centri[k];
+        if (Number.isNaN(u) || !c || c.lon < w || c.lon > e || c.lat < s || c.lat > n) continue;
+        valori.push(u);
+    }
+    if (!valori.length) return null;
+    valori.sort((a, z) => a - z);
+    const q = p => valori[Math.round(p * (valori.length - 1))];
+    let lo = q(UTCI_RELATIVA_PERCENTILI[0]), hi = q(UTCI_RELATIVA_PERCENTILI[1]);
+    if (hi - lo < UTCI_RELATIVA_SPAN_MIN) { const m = (lo + hi) / 2; lo = m - UTCI_RELATIVA_SPAN_MIN / 2; hi = m + UTCI_RELATIVA_SPAN_MIN / 2; }
+    return [Math.floor(lo * 10) / 10, Math.ceil(hi * 10) / 10];
+}
+
+/**
+ * Ricalcola la scala relativa (nuova ora, mappa spostata o scala cambiata) e ricolora celle e varco se mostrano l'UTCI.
+ * Avvisa la legenda con l'evento 'utciScalaAggiornata'. `forza`: ricolora anche se l'intervallo non è cambiato.
+ */
+function aggiornaScalaUtci(forza = false) {
+    if (!isMapReady()) return; // getMapInstance() lancia un errore se la mappa non c'è ancora (all'avvio)
+    const map = getMapInstance();
+    if (!moveendAgganciato) { map.on('moveend', () => aggiornaScalaUtci()); moveendAgganciato = true; }
+    const celleUtci = !!map.getLayer(LCZ_VITALITY_LAYER_ID) && currentLczVisualizationType === 'utci';
+    const varcoUtci = !!map.getLayer(VARCO_LAYER_ID) && varcoAttivo() && vistaVarco() === 'utci';
+    if (!forza && (utciScala !== 'relativa' || (!celleUtci && !varcoUtci))) return;
+    if (utciScala === 'relativa') {
+        const nuovo = calcolaRangeUtci();
+        const uguale = nuovo && utciRange && Math.abs(nuovo[0] - utciRange[0]) < 0.05 && Math.abs(nuovo[1] - utciRange[1]) < 0.05;
+        if (nuovo && !uguale) utciRange = nuovo;
+        else if (!forza) return;
+    }
+    if (celleUtci) map.setPaintProperty(LCZ_VITALITY_LAYER_ID, 'fill-color', getLczFillColor('utci'));
+    if (varcoUtci) map.setPaintProperty(VARCO_LAYER_ID, 'fill-color', getLczFillColor('utci'));
+    document.dispatchEvent(new CustomEvent('utciScalaAggiornata'));
+}
+
+const numeroIt = t => t.toLocaleString('it-IT', { maximumFractionDigits: 1 }).replace('-', '−');
+
 /**
  * Legenda della vista. Tre forme: categorie (LCZ, UHI), scala a fasce (campi continui, UTCI), rosa degli stati (Sound map).
  * Ogni voce porta il valore con cui si evidenzia sulla mappa (view + key, o lo/hi per le fasce).
@@ -1617,6 +1710,16 @@ function getLczFillColor(type) {
  *   | {kind: 'compass', view: string, colors: object, note: string}}
  */
 export function getLczLegend(type) {
+    if (type === 'utci' && utciScala === 'relativa' && utciRange) {
+        const [lo, hi] = utciRange;
+        return {
+            kind: 'ramp', view: 'utci', unit: '°C',
+            stops: stopsRelativi(utciRange).map(([t, c]) => ({ t: Math.round(t * 10) / 10, c, label: numeroIt(Math.round(t * 10) / 10) })),
+            note: `Scala relativa: i colori vanno dalla cella più fresca alla più calda fra quelle sullo schermo, a quest’ora `
+                + `(da ${numeroIt(lo)} a ${numeroIt(hi)} °C; si adatta quando sposti la mappa o cambi ora). `
+                + 'Chiaro = più fresco, scuro = più caldo delle altre: non sono le fasce di stress termico, per quelle usa «Fissa».'
+        };
+    }
     if (type === 'utci') {
         return {
             kind: 'ramp', view: 'utci', unit: '°C',
@@ -1767,7 +1870,7 @@ function aggiornaVarco() {
         return;
     }
     if (!map.getSource(LCZ_VITALITY_SOURCE_ID)) {
-        map.addSource(LCZ_VITALITY_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: getLczVitalityData() }, promoteId: 'id' });
+        map.addSource(LCZ_VITALITY_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: getLczVitalityData() }, promoteId: 'id', attribution: LCZ_CREDITO });
     }
     if (!map.getLayer(VARCO_LAYER_ID)) {
         map.addLayer({ id: VARCO_LAYER_ID, type: 'fill', source: LCZ_VITALITY_SOURCE_ID,
@@ -1940,7 +2043,7 @@ function applyCellMap(result, tutte = false) {
         }
     }
 }
-cellMap.subscribe(r => applyCellMap(r));
+cellMap.subscribe(r => { applyCellMap(r); aggiornaScalaUtci(); });
 
 /**
  * Cambia il tipo di visualizzazione del layer LCZ Vitality.
@@ -1961,6 +2064,7 @@ export function updateLczVitalityVisualization(visualizationType) {
         syncCellMap(visualizationType);
         aggiornaVarco();
         applyCellMap(lastCellMap); // la nuova vista può leggere altri campi del feature-state
+        aggiornaScalaUtci(); // passando all'UTCI con la scala relativa: intervallo delle celle sullo schermo
 
         // Se stiamo passando a UHI e la visualizzazione dinamica è attiva, aggiorna
         if (visualizationType === 'UHI' && uhiDynamicVisibilityEnabled) {

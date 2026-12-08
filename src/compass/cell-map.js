@@ -1,8 +1,9 @@
 // UTCI e stato della bussola per tutte le celle LCZ nell'ora della timeline, per le mappe
 // "UTCI" e "Sound map". Stesse funzioni della bussola (compass.js), senza isteresi: energia dalla
-// gente entro `raggio_m`, meteo dell'ora vera o, in settimana tipo, del giorno al percentile
-// `percentile_utci_settimana_tipo` per ogni cella. Legge `time` e `presence`, scrive solo `cellMap`.
-import { time, presence, cellMap, celleVarco } from '../state/store.js';
+// gente entro il raggio del cerchio d'ascolto (`raggioAscolto`, come la musica: dal 2026-12-08, prima sempre 50 m),
+// meteo dell'ora vera o, in settimana tipo, del giorno al percentile `percentile_utci_settimana_tipo` per ogni cella.
+// Legge `time`, `presence` e `raggioAscolto`, scrive solo `cellMap`.
+import { time, presence, cellMap, celleVarco, raggioAscolto } from '../state/store.js';
 import { compassReady } from './compass.js';
 import { localEnergy, evaluate, improntaTabella } from './compass-core.js';
 import { peopleAround } from './crowd.js';
@@ -22,7 +23,8 @@ export function setCellMapActive(on) {
     aggiorna();
     if (active && on && !eraPieno) schedule(); // già acceso per il solo varco: ora servono tutte le celle
 }
-// Con una mappa oraria visibile (pieno) il cerchio non cambia i risultati: non si ricalcola nulla mentre lo si trascina
+// Con una mappa oraria visibile (pieno) spostare il cerchio non cambia i risultati: non si ricalcola nulla mentre lo si trascina.
+// Cambiarne il raggio sì (la gente si conta entro quel raggio): si ricalcola quando ci si ferma (vedi RINVIO_RAGGIO_MS).
 celleVarco.subscribe(() => { aggiorna(); if (active && !pieno) schedule(); });
 
 function aggiorna() {
@@ -40,7 +42,8 @@ function aggiorna() {
         ctx = c;
         caricaTabella();
         if (!active || unsubscribers.length) return;
-        unsubscribers = [time.subscribe(schedule), presence.subscribe(schedule)];
+        unsubscribers = [time.subscribe(schedule), presence.subscribe(schedule),
+            raggioAscolto.subscribe(() => schedule(RINVIO_RAGGIO_MS))];
         document.addEventListener('dateRangeChanged', onRangeChanged);
     });
 }
@@ -51,9 +54,11 @@ function onRangeChanged() {
 }
 
 // Rinvio di un attimo: trascinando la timeline si calcola solo l'ultima ora.
-function schedule() {
+// Trascinando il bordo del cerchio il raggio cambia a passi di 5 m: si aspetta che la mano si fermi [S].
+const RINVIO_RAGGIO_MS = 250;
+function schedule(ms = 30) {
     clearTimeout(timer);
-    timer = setTimeout(calcola, 30);
+    timer = setTimeout(calcola, typeof ms === 'number' ? ms : 30);
 }
 
 // Tutte le celle si calcolano e si pubblicano insieme, come sempre: la mappa cambia in un colpo solo.
@@ -62,8 +67,8 @@ let idIndice = null, idsTutte = null;
 function calcola() {
     if (!active) return;
     const { cfg, cells, crowdFor } = ctx;
-    const t = time.get();
-    const index = crowdFor(t);
+    const t = time.get(), raggio = raggioAscolto.get();
+    const index = crowdFor(t, raggio);
     if (!index) return; // i puntini di quest'ora non sono ancora pronti: si riparte quando arrivano
     const pickOf = climateFor(ctx, t);
     const solo = pieno ? null : celleVarco.get();
@@ -80,7 +85,7 @@ function calcola() {
         const c = cells[k], day = pickOf(k);
         if (!day) continue;
         risultato.people[k] = peopleAround(index, c.center);
-        const r = evaluate({ X: localEnergy(risultato.people[k], cfg), sun: day.sun, weather: day.weather, traits: c.traits }, cfg);
+        const r = evaluate({ X: localEnergy(risultato.people[k], cfg, raggio), sun: day.sun, weather: day.weather, traits: c.traits }, cfg);
         risultato.utci[k] = r.T ?? NaN;
         risultato.stato[k] = r.stato;
         risultato.x[k] = r.X;

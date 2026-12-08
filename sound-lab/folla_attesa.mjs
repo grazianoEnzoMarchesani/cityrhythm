@@ -3,13 +3,15 @@
 //   3/4 dei puntini di un quartiere ai luoghi che in quell'ora attirano gente, in proporzione all'affluenza (0–100,
 //       src/data/luoghi-core.js); se nessun luogo del quartiere attira gente (notti dei feriali), la divisione
 //       dell'ultima ora che ne aveva [S], come nella mappa;
-//   1/4 "in giro" uniformemente sulle celle costruite o pavimentate del quartiere;
+//   1/4 "in giro" sulle celle costruite o pavimentate del quartiere, con la regola C+B di src/data/giro-core.js
+//       (space syntax da public/data/strade_sintassi.json e vicinanza ai luoghi aperti), come la mappa;
 //   chi è a casa (src/map/home-share.js con la curva ISTAT) non conta: sta dentro e non si sente.
 // Lo usano taratura_energia.mjs (scala dell'energia) e confronto_bussola.mjs (stati della settimana tipo).
 import fs from 'fs';
 import Papa from 'papaparse';
 import * as turf from '@turf/turf';
 import { createServer } from 'vite';
+import { preparaGiro, pesiGiro } from '../src/data/giro-core.js';
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 export const CFG_PATH = new URL('../public/data/bussola.json', import.meta.url);
@@ -63,11 +65,19 @@ export function modello(moduli, cfg, attrattori) {
     const pos = new Map(inside.map((k, i) => [k, i]));
     const around = pt => inside.filter(k => near(cells[k].c, pt)); // celle (fra quelle dei quartieri) entro R da un punto
 
-    const areaStreets = areas.map(a => cells.filter(c => STREET.has(c.p.lcz_class) && turf.booleanPointInPolygon(c.c, a.poly)).map(c => c.c));
-    const streetAround = areaStreets.map(list => list.map(around));
+    // Celle-strada con il peso C della space syntax (come getStreetCellsForFeature in map-layers.js)
+    const sintassi = JSON.parse(read('../public/data/strade_sintassi.json')).celle;
+    const areaStreets = areas.map(a => {
+        const tutte = cells.filter(c => STREET.has(c.p.lcz_class) && turf.booleanPointInPolygon(c.c, a.poly))
+            .map(c => ({ c: c.c, C: sintassi[c.p.id] ?? 0 }));
+        const conRete = tutte.filter(x => x.C > 0);
+        return conRete.length ? conRete : tutte.map(x => ({ ...x, C: 0 }));
+    });
+    const streetAround = areaStreets.map(list => list.map(x => around(x.c)));
     const attrArea = attrattori.map(l => areas.findIndex(a => turf.booleanPointInPolygon([l.lon, l.lat], a.poly)));
     const attrAround = attrattori.map((l, i) => (attrArea[i] >= 0 ? around([l.lon, l.lat]) : []));
     const perArea = areas.map((a, q) => attrattori.map((_, i) => i).filter(i => attrArea[i] === q));
+    const giroPrep = areas.map((a, q) => preparaGiro(areaStreets[q], perArea[q].map(i => attrattori[i])));
 
     // Ora (settimana tipo) da cui prendere la divisione fra i luoghi: la stessa se qualcuno attira gente,
     // altrimenti l'ultima ora precedente che ne aveva (giro della settimana)
@@ -87,8 +97,8 @@ export function modello(moduli, cfg, attrattori) {
         const mine = perArea[q].filter(i => attrattori[i].affluenza[h] > 0);
         const C = mine.reduce((s, i) => s + attrattori[i].affluenza[h], 0);
         mine.forEach(i => attrAround[i].forEach(k => { sh[pos.get(k)] += 0.75 * attrattori[i].affluenza[h] / C; }));
-        const n = streetAround[q].length;
-        streetAround[q].forEach(list => list.forEach(k => { sh[pos.get(k)] += 0.25 / n; }));
+        const wg = pesiGiro(giroPrep[q], wh);
+        streetAround[q].forEach((list, j) => list.forEach(k => { sh[pos.get(k)] += 0.25 * wg[j]; }));
         return sh;
     }));
     const notti = areas.map((a, q) => oraAttiva[q].filter((h, wh) => h !== wh).length);

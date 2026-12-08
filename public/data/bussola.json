@@ -71,7 +71,7 @@
   },
   "energia_cella": {
     "raggio_m": 50,
-    "log_lo": 2.09694,
-    "log_hi": 4.17939
+    "log_lo": 2.11062,
+    "log_hi": 4.23909
   }
 }

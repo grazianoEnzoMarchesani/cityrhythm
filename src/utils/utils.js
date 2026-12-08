@@ -414,3 +414,14 @@ export function hash01(str) {
     for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
     return (h >>> 0) / 4294967296;
 }
+
+// Come hash01 ma con il rimescolamento finale di MurmurHash3 (fmix32): chiavi che differiscono solo nell'ultimo
+// carattere danno numeri indipendenti. Con hash01, (k + ':x', k + ':y') stavano su 2 sole diagonali (2026-12-08).
+export function hashMix01(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+}

@@ -435,6 +435,8 @@ svg { display: block; }
     border-color: var(--ink);
     color: var(--paper);
 }
+/* Scala dei colori dell'UTCI (Fissa / Relativa), fra il titolo e la scala della legenda */
+.legend .utci-scale { margin: 6px 0 10px; }
 
 /* Menu a tendina */
 .field {
