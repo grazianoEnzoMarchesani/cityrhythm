@@ -1,7 +1,7 @@
 import * as turf from '@turf/turf';
 import { kConTetto, quotaRiempita } from '../data/capienza-core.js';
 import { Popup } from 'maplibre-gl';
-import { cellPopupHtml, LCZ_NAMES, UHI_NAMES } from '../ui/cell-popup.js';
+import { cellPopupHtml, LCZ_NAMES } from '../ui/cell-popup.js';
 // src/map/map-layers.js
 import { getMapInstance, isMapReady, whenMapReady, getBaseStyle, setWhiteOverCellsHidden, CELLS_UNDER_ID } from './map-setup.js';
 import {
@@ -57,7 +57,9 @@ import { preparaGiro, pesiGiro } from '../data/giro-core.js';
 import { applyPresenceColors, getPreviousPersonColor } from './presence-colors.js';
 import { getFullKmlGeoJson, getPoiData, getLuoghi, getLczVitalityData, getDisplayGeometry } from '../data/data-loader.js';
 import { addMapInteraction } from './map-interaction.js';
-import { cellMap, presence, ispezioneCelle, puntoAscolto, raggioAscolto, celleVarco } from '../state/store.js';
+import { cellMap, presence, ispezioneCelle, puntoAscolto, raggioAscolto, celleVarco, time } from '../state/store.js';
+import { soleLuna } from '../ui/sole-luna.js';
+import { UHI_LIVELLI, UHI_NOMI, UHI_COLORI } from '../data/uhi-giorno-notte.js';
 import { setCellMapActive } from '../compass/cell-map.js';
 import { coloreSuono } from '../compass/sound-color.js';
 
@@ -1508,6 +1510,7 @@ export function removeLczVitalityLayer() {
     if (!map) return;
     
     try { if (map.getLayer(LCZ_VITALITY_LAYER_ID)) map.removeLayer(LCZ_VITALITY_LAYER_ID); } catch (e) { /* ignore */ }
+    try { if (map.getLayer(UHI_TRI_LAYER_ID)) map.removeLayer(UHI_TRI_LAYER_ID); } catch (e) { /* ignore */ }
     // La sorgente resta finché serve al varco d'ascolto
     try { if (map.getSource(LCZ_VITALITY_SOURCE_ID) && !map.getLayer(VARCO_LAYER_ID)) { map.removeSource(LCZ_VITALITY_SOURCE_ID); statoApplicato = new Map(); varcoDentro = new Set(); } } catch (e) { /* ignore */ }
     setCellMapActive(false);
@@ -1602,6 +1605,7 @@ export function addLczVitalityLayer(initialVisibility = true, visualizationType 
 
         // Salva il tipo di visualizzazione corrente
         currentLczVisualizationType = visualizationType;
+        syncUhiTriangoli();
         placeCellLayers();
         syncCellMap(visualizationType);
         applyCellMap(lastCellMap, true); // il feature-state si perde quando la sorgente viene ricreata
@@ -1636,15 +1640,117 @@ export function addLczVitalityLayer(initialVisibility = true, visualizationType 
     }
 }
 
-// Nomi delle classi LCZ e del rischio isola di calore: in src/ui/cell-popup.js
+
+// --- Isola di calore di notte e di giorno (tabella dell'autore, src/data/uhi-giorno-notte.js) ---
+// Due modi: «Con l'ora» = un colore per cella, notte o giorno secondo l'ora della timeline, con alba e tramonto veri
+// (SunCalc, gli stessi del sole e della luna del cerchio d'ascolto); «Giorno e notte» = ogni cella tagliata sulla
+// diagonale: triangolo in alto a destra il giorno, in basso a sinistra la notte [S].
+const UHI_TRI_SOURCE_ID = 'lcz-uhi-tri-source', UHI_TRI_LAYER_ID = 'lcz-uhi-tri-layer';
+let uhiModo = 'ora';
+let uhiDiGiorno = false;
+let uhiTriangoliGeo = null;
+const campoUhiOra = () => (uhiDiGiorno ? 'uhi_giorno' : 'uhi_notte');
+const coloreUhi = (campo) => ['match', ['get', campo], ...UHI_LIVELLI.flatMap(k => [k, UHI_COLORI[k]]), 'rgba(0,0,0,0)'];
+export const getUhiModo = () => uhiModo;
+export const isUhiDiGiorno = () => uhiDiGiorno;
+
+/** Legenda del rischio di isola di calore: cinque livelli, con la nota del modo e del momento. */
+function legendaUhi() {
+    const items = UHI_LIVELLI.map(k => ({ key: k, color: UHI_COLORI[k], code: '', name: UHI_NOMI[k] }));
+    const fonti = 'Un livello per tipo di zona (LCZ), dalla letteratura: le fonti sono nella scheda della cella.';
+    const note = uhiModo === 'triangoli'
+        ? 'Ogni cella è divisa in due: in alto a destra il giorno (quanto si soffre il caldo al sole), in basso a sinistra '
+          + 'la notte (quanto l’aria resta più calda). Sono due misure diverse. Di giorno i livelli sono solo tre: basso, medio, alto. ' + fonti
+        : uhiDiGiorno
+            ? 'Di giorno, dall’alba al tramonto: quanto si soffre il caldo al sole (studi su PET e UTCI). '
+              + 'Di giorno i livelli sono solo tre: basso, medio, alto. ' + fonti
+            : 'Di notte, dal tramonto all’alba: quanto l’aria resta più calda che in campagna (misure della temperatura dell’aria). ' + fonti;
+    return { kind: 'categories', view: 'UHI', items, note };
+}
+
+/** Celle tagliate sulla diagonale NO–SE: due triangoli per cella con il livello di giorno e di notte. Si costruiscono una volta. */
+function triangoliUhi() {
+    if (uhiTriangoliGeo) return uhiTriangoliGeo;
+    const k = Math.cos(42.85 * Math.PI / 180); // gradi di longitudine → stessa scala della latitudine
+    const features = [];
+    for (const f of getLczVitalityData()) {
+        const ring = f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates[0][0] : f.geometry.coordinates[0];
+        if (ring.length !== 5) continue;
+        const pts = ring.slice(0, 4);
+        const max = (fn) => pts.reduce((a, b) => (fn(b) > fn(a) ? b : a));
+        const no = max(([x, y]) => y - x * k), se = max(([x, y]) => x * k - y);
+        const ne = max(([x, y]) => x * k + y), so = max(([x, y]) => -(x * k + y));
+        const p = f.properties;
+        features.push({ type: 'Feature', properties: { id: p.id, meta: 'giorno', livello: p.uhi_giorno },
+            geometry: { type: 'Polygon', coordinates: [[no, ne, se, no]] } });
+        features.push({ type: 'Feature', properties: { id: p.id, meta: 'notte', livello: p.uhi_notte },
+            geometry: { type: 'Polygon', coordinates: [[no, se, so, no]] } });
+    }
+    uhiTriangoliGeo = { type: 'FeatureCollection', features };
+    return uhiTriangoliGeo;
+}
+
+/** Accende i triangoli solo con le celle visibili, vista UHI e modo «Giorno e notte». */
+function syncUhiTriangoli() {
+    const map = getMapInstance();
+    if (!map || !isMapReady()) return;
+    const serve = uhiModo === 'triangoli' && currentLczVisualizationType === 'UHI' && celleVisibili(map);
+    if (!serve) {
+        if (map.getLayer(UHI_TRI_LAYER_ID)) map.removeLayer(UHI_TRI_LAYER_ID);
+        return;
+    }
+    if (!map.getSource(UHI_TRI_SOURCE_ID)) map.addSource(UHI_TRI_SOURCE_ID, { type: 'geojson', data: triangoliUhi(), attribution: LCZ_CREDITO });
+    if (!map.getLayer(UHI_TRI_LAYER_ID)) {
+        map.addLayer({ id: UHI_TRI_LAYER_ID, type: 'fill', source: UHI_TRI_SOURCE_ID,
+            paint: { 'fill-color': coloreUhi('livello'), 'fill-opacity': 1, 'fill-antialias': MAP_STYLES.LCZ_VITALITY.FILL_ANTIALIAS } });
+    }
+    placeCellLayers();
+    applyLczPaint();
+}
+
+/** Sceglie come mostrare l'isola di calore: 'ora' (giorno o notte secondo la timeline) o 'triangoli' (tutti e due). */
+export function setUhiModo(modo) {
+    uhiModo = modo === 'triangoli' ? 'triangoli' : 'ora';
+    const map = getMapInstance();
+    if (!map || !isMapReady()) return;
+    if (map.getLayer(LCZ_VITALITY_LAYER_ID) && currentLczVisualizationType === 'UHI') {
+        map.setPaintProperty(LCZ_VITALITY_LAYER_ID, 'fill-color', getLczFillColor('UHI'));
+    }
+    syncUhiTriangoli();
+    applyLczPaint();
+}
+
+// L'ora della timeline dice se è giorno o notte (alba e tramonto del giorno, o media del periodo con la settimana tipo)
+function aggiornaGiornoNotte() {
+    const t = time.get();
+    const { hour } = getDateTimeFromIndex(t?.index);
+    if (hour < 0) return;
+    const giorno = soleLuna(hour, t.date, window.selectedDateRange).giorno;
+    if (giorno === uhiDiGiorno) return;
+    uhiDiGiorno = giorno;
+    const map = getMapInstance();
+    if (map && isMapReady()) {
+        if (map.getLayer(LCZ_VITALITY_LAYER_ID) && currentLczVisualizationType === 'UHI') {
+            map.setPaintProperty(LCZ_VITALITY_LAYER_ID, 'fill-color', getLczFillColor('UHI'));
+        }
+        if (map.getLayer(VARCO_LAYER_ID) && vistaVarco() === 'UHI') map.setPaintProperty(VARCO_LAYER_ID, 'fill-color', getLczFillColor('UHI', true));
+        applyLczPaint(); // la voce evidenziata guarda il campo del momento
+    }
+    document.dispatchEvent(new Event('uhiGiornoNotte'));
+}
+time.subscribe(aggiornaGiornoNotte);
+
+// Nomi delle classi LCZ: in src/ui/cell-popup.js
 export { LCZ_NAMES };
 
 /**
  * Colore delle celle per una vista: 'LCZ', 'UHI' o un campo di LCZ_DATA_VIEWS (scala continua).
  * @param {string} type
  */
-function getLczFillColor(type) {
+function getLczFillColor(type, perVarco = false) {
     if (type === 'LCZ') return MAP_STYLES.LCZ_VITALITY.LCZ_COLORS;
+    // A triangoli le celle restano trasparenti (ma cliccabili): i colori li danno i triangoli. Il varco mostra l'ora.
+    if (type === 'UHI') return uhiModo === 'triangoli' && !perVarco ? 'rgba(0,0,0,0)' : coloreUhi(campoUhiOra());
     if (type === 'utci') {
         const v = ['feature-state', 'utci'];
         const stops = utciScala === 'relativa' && utciRange ? stopsRelativi(utciRange) : UTCI_RAMP;
@@ -1769,8 +1875,9 @@ export function getLczLegend(type) {
             stops: view.stops.map(([t, c]) => ({ t, c, label: String(t) }))
         };
     }
+    if (type === 'UHI') return legendaUhi();
     // Le espressioni 'case' hanno coppie [condizione, colore]: la condizione è ['==', ['get', campo], valore]
-    const expr = type === 'LCZ' ? MAP_STYLES.LCZ_VITALITY.LCZ_COLORS : MAP_STYLES.LCZ_VITALITY.UHI_COLORS;
+    const expr = MAP_STYLES.LCZ_VITALITY.LCZ_COLORS;
     const items = [];
     for (let i = 1; i + 1 < expr.length; i += 2) {
         const key = expr[i][2];
@@ -1779,7 +1886,7 @@ export function getLczLegend(type) {
         items.push({
             key, color: expr[i + 1],
             code: isLcz ? key : '',
-            name: isLcz ? LCZ_NAMES[key] : UHI_NAMES[key] ?? key
+            name: isLcz ? LCZ_NAMES[key] : key
         });
     }
     return { kind: 'categories', view: type, items };
@@ -1792,7 +1899,7 @@ export function getLczLegend(type) {
  */
 function lczHighlightCondition({ view, key, lo, hi }) {
     if (view === 'LCZ') return ['==', ['get', 'LCZ'], key];
-    if (view === 'UHI') return ['==', ['get', 'UHI risk'], key];
+    if (view === 'UHI') return ['==', ['get', campoUhiOra()], key];
     if (view === 'stato') return ['==', ['feature-state', 'stato'], key];
     const value = view === 'utci' ? ['feature-state', 'utci'] : ['get', view];
     const range = [];
@@ -1816,6 +1923,12 @@ function applyLczPaint() {
     // Dentro il cerchio la base si spegne: ci sta solo il varco, senza due strati uno sull'altro
     map.setPaintProperty(LCZ_VITALITY_LAYER_ID, 'fill-opacity', tenue ? ['case', DENTRO, 0, opacitaCelle(FUORI_VARCO)] : opacitaCelle(1));
     if (map.getLayer(VARCO_LAYER_ID)) map.setPaintProperty(VARCO_LAYER_ID, 'fill-opacity', opacitaVarco(map));
+    if (map.getLayer(UHI_TRI_LAYER_ID)) {
+        // Base numerica (con «solo dove ci sono persone» i triangoli non seguono: sorgente diversa); voce della legenda sul livello del triangolo
+        const base = (typeof lczOpacityBase === 'number' ? lczOpacityBase : currentLczOpacity) * (tenue ? FUORI_VARCO : 1);
+        const on = lczHighlight?.view === 'UHI' ? ['==', ['get', 'livello'], lczHighlight.key] : null;
+        map.setPaintProperty(UHI_TRI_LAYER_ID, 'fill-opacity', on ? ['case', on, base, LCZ_HIGHLIGHT_DIM * (tenue ? FUORI_VARCO : 1)] : base);
+    }
 }
 /** Opacità del riempimento (base, più l'eventuale voce evidenziata) moltiplicata per `k`. */
 function opacitaCelle(k) {
@@ -1901,10 +2014,10 @@ function aggiornaVarco() {
     }
     if (!map.getLayer(VARCO_LAYER_ID)) {
         map.addLayer({ id: VARCO_LAYER_ID, type: 'fill', source: LCZ_VITALITY_SOURCE_ID,
-            paint: { 'fill-color': getLczFillColor(vistaVarco()), 'fill-opacity': 0, 'fill-antialias': MAP_STYLES.LCZ_VITALITY.FILL_ANTIALIAS } });
+            paint: { 'fill-color': getLczFillColor(vistaVarco(), true), 'fill-opacity': 0, 'fill-antialias': MAP_STYLES.LCZ_VITALITY.FILL_ANTIALIAS } });
         applyCellMap(lastCellMap, true); // il feature-state si perde se la sorgente è nuova
     } else {
-        map.setPaintProperty(VARCO_LAYER_ID, 'fill-color', getLczFillColor(vistaVarco()));
+        map.setPaintProperty(VARCO_LAYER_ID, 'fill-color', getLczFillColor(vistaVarco(), true));
     }
     map.setPaintProperty(VARCO_LAYER_ID, 'fill-opacity', opacitaVarco(map));
     aggiornaDentro();
@@ -2005,6 +2118,7 @@ function placeCellLayers() {
     if (!haCelle && !haVarco) return;
     const sopra = cellsOnTop ? overlayBeforeId(map) : CELLS_UNDER_ID;
     if (haCelle) map.moveLayer(LCZ_VITALITY_LAYER_ID, sopra);
+    if (map.getLayer(UHI_TRI_LAYER_ID)) map.moveLayer(UHI_TRI_LAYER_ID, sopra); // sopra le celle, sotto il varco
     if (haVarco) map.moveLayer(VARCO_LAYER_ID, sopra); // dove stanno le celle: sotto edifici e campiture, o sopra tutto con «Sopra tutta la mappa»
     // All'avvio il livello esiste ma è spento (addLczVitalityLayer(false)): allora il bianco resta com'è
     const visible = haVarco || (haCelle && map.getLayoutProperty(LCZ_VITALITY_LAYER_ID, 'visibility') !== 'none');
@@ -2087,6 +2201,7 @@ export function updateLczVitalityVisualization(visualizationType) {
 
         map.setPaintProperty(LCZ_VITALITY_LAYER_ID, 'fill-color', fillColor);
         currentLczVisualizationType = visualizationType;
+        syncUhiTriangoli();
         placeCellLayers();
         syncCellMap(visualizationType);
         aggiornaVarco();

@@ -3,8 +3,8 @@ message: "If you use CityRhythm, please cite it as below."
 title: "CityRhythm"
 abstract: "Interactive map of how a city breathes through the week: footfall, demographics, places, local climate and a sound layer that turns the mood of each part of the city into music. Comune di Ascoli Piceno."
 type: software
-version: 2.1.1
-date-released: 2026-12-08
+version: 2.1.2
+date-released: 2026-12-12
 license: GPL-3.0-only
 repository-code: "https://github.com/grazianoEnzoMarchesani/cityrhythm"
 url: "https://cityrhythm.it"

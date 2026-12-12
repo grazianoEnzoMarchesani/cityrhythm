@@ -1,6 +1,7 @@
 // Scheda della cella LCZ (popup al clic con «Solo celle» acceso). Costruisce solo l'HTML: la mappa la apre map-layers.js.
 // Icone: disegni isometrici dell'autore (public/lcz-icone/, ricavati dalla sua presentazione sulle Local Climate Zones).
 import { MAP_STYLES } from '../data/config.js';
+import { UHI_GIORNO_NOTTE, UHI_LIVELLI, UHI_NOMI, UHI_COLORI } from '../data/uhi-giorno-notte.js';
 
 // Nomi delle classi LCZ (Stewart & Oke) e del rischio isola di calore
 export const LCZ_NAMES = {
@@ -10,8 +11,7 @@ export const LCZ_NAMES = {
     'C': 'Arbusti e macchia', 'D': 'Piante basse', 'E': 'Roccia o pavimentato', 'F': 'Suolo nudo',
     'G': 'Acqua'
 };
-// Dal più basso al più alto (l'ordine delle fasce nella scala)
-const UHI_ORDER = ['Very Low', 'Low', 'Low-Medium', 'Medium-Low', 'Medium', 'High', 'Very High'];
+// Tabella precedente a sette livelli (campo lcz_vulnerability): resta nei dati, la scheda mostra giorno e notte
 export const UHI_NAMES = {
     'Very Low': 'Molto basso', 'Low': 'Basso', 'Low-Medium': 'Basso-medio', 'Medium-Low': 'Medio-basso',
     'Medium': 'Medio', 'High': 'Alto', 'Very High': 'Molto alto'
@@ -24,7 +24,6 @@ function coloriDaCase(expr) {
     return out;
 }
 const LCZ_HEX = coloriDaCase(MAP_STYLES.LCZ_VITALITY.LCZ_COLORS);
-const UHI_HEX = coloriDaCase(MAP_STYLES.LCZ_VITALITY.UHI_COLORS);
 
 const nf = (max) => new Intl.NumberFormat('it-IT', { maximumFractionDigits: max });
 const n2 = nf(2), n1 = nf(1), n0 = nf(0);
@@ -57,15 +56,30 @@ function composizione(p) {
     </div>`;
 }
 
-/** Scala del rischio isola di calore: sette fasce, quella della cella piena e con un segno sotto. */
-function scalaRischio(rischio) {
-    const k = UHI_ORDER.indexOf(rischio);
-    const nome = UHI_NAMES[rischio] ?? rischio;
+/** Fonti dei due livelli, nei Dettagli della scheda. */
+function fontiUhi(classe) {
+    const t = UHI_GIORNO_NOTTE[classe];
+    if (!t) return '';
+    return `<dt>Fonti, isola di calore</dt><dd><small>Di notte: ${esc(t.fonteNotte)}.</small><small>Di giorno: ${esc(t.fonteGiorno)}.</small></dd>`;
+}
+
+/** Isola di calore di notte (cinque livelli) e di giorno (tre: basso, medio, alto), con le fonti della tabella dell'autore. */
+function giornoNotte(classe) {
+    const t = UHI_GIORNO_NOTTE[classe];
+    if (!t) return '';
+    const riga = (quando, spiega, livello, livelli, nota) => `
+        <div class="cp-uhi-riga">
+            <div class="cp-chiave">${quando} <small>${spiega}</small></div>
+            <b>${esc(UHI_NOMI[livello])}</b>${nota ? ` <small class="cp-uhi-nota">${nota}</small>` : ''}
+            <div class="cp-uhi" role="img" aria-label="${quando}: ${esc(UHI_NOMI[livello])}, ${livelli.indexOf(livello) + 1} di ${livelli.length}">
+                ${livelli.map(r => `<span class="${r === livello ? 'is-qui' : ''}" style="background:${UHI_COLORI[r]}"></span>`).join('')}
+            </div>
+        </div>`;
+    const notaGiorno = t.discordante ? 'studi in disaccordo' : t.contro ? 'uno studio dice il contrario' : '';
     return `<div class="cp-sez">
-        <div class="cp-tit">Rischio isola di calore: <b>${esc(nome)}</b></div>
-        <div class="cp-uhi" role="img" aria-label="Rischio isola di calore ${esc(nome)}, fascia ${k + 1} di 7">
-            ${UHI_ORDER.map((r, j) => `<span class="${j === k ? 'is-qui' : ''}" style="background:${UHI_HEX[r]}"></span>`).join('')}
-        </div>
+        <div class="cp-tit">Isola di calore</div>
+        ${riga('Di notte', 'aria più calda', t.notte, UHI_LIVELLI, '')}
+        ${riga('Di giorno', 'caldo sofferto al sole', t.giorno, ['Low', 'Medium', 'High'], notaGiorno)}
         <div class="cp-uhi-agli"><span>basso</span><span>alto</span></div>
     </div>`;
 }
@@ -101,12 +115,12 @@ export function cellPopupHtml(p, adesso) {
                 <h3 class="cp-nome">${esc(nome)}</h3>
             </div>
         </header>
-        ${p.lcz_vulnerability ? scalaRischio(p.lcz_vulnerability) : ''}
+        ${giornoNotte(classe)}
         ${composizione(p)}
         ${ora}
         <details class="cp-dettagli">
             <summary>Dettagli</summary>
-            <dl>${righe}${fix}</dl>
+            <dl>${righe}${fix}${fontiUhi(classe)}</dl>
             <p class="cp-cella">Cella ${esc(p.id)} · 30 × 30 m</p>
         </details>
     </article>`;

@@ -437,6 +437,8 @@ svg { display: block; }
 }
 /* Scala dei colori dell'UTCI (Fissa / Relativa), fra il titolo e la scala della legenda */
 .legend .utci-scale { margin: 6px 0 10px; }
+.legend .uhi-chiave { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; color: var(--ink-2, #444); font-size: 0.8125rem; line-height: 1.3; }
+.legend .uhi-chiave svg { flex: none; }
 
 /* Menu a tendina */
 .field {
@@ -1150,6 +1152,11 @@ button.ap-riga:hover .ap-riga-nome { text-decoration: underline; text-underline-
 .cp-uhi { display: flex; gap: 2px; }
 .cp-uhi span { flex: 1; height: 10px; border-radius: 3px; opacity: 0.45; position: relative; }
 .cp-uhi span.is-qui { opacity: 1; height: 14px; margin-top: -2px; box-shadow: 0 0 0 1.5px var(--ink); }
+.cp-uhi-riga { margin: 4px 0 8px; }
+.cp-uhi-riga .cp-chiave { color: var(--ink-3); font-size: 0.75rem; }
+.cp-uhi-riga .cp-chiave small { color: var(--ink-3); }
+.cp-uhi-riga > b { display: inline-block; margin: 1px 0 4px; }
+.cp-uhi-nota { color: var(--ink-3); }
 .cp-uhi-agli { display: flex; justify-content: space-between; margin-top: 3px; color: var(--ink-3); font-size: 0.6875rem; }
 .cp-comp { display: flex; height: 12px; border-radius: 4px; overflow: hidden; background: var(--paper-2); }
 .cp-comp span { display: block; }

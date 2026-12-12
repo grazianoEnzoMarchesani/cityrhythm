@@ -1,7 +1,7 @@
 // ui-layer-controls.js
 import { NOMI_STATI } from '../data/stati-nomi.js';
 import { SOUND_STATE_COLORS } from '../data/sound-colors.js';
-import { refreshPresencePoints, setLayerVisibility, updateAllPresencePoints, addLczVitalityLayer, removeLczVitalityLayer, updateLczVitalityVisualization, setLczLayerOpacity, setUhiDynamicVisibility, getLczLegend, setLczHighlight, setCellsOnTop, getUtciScala, setUtciScala } from '../map/map-layers.js';
+import { refreshPresencePoints, setLayerVisibility, updateAllPresencePoints, addLczVitalityLayer, removeLczVitalityLayer, updateLczVitalityVisualization, setLczLayerOpacity, setUhiDynamicVisibility, getLczLegend, setLczHighlight, setCellsOnTop, getUtciScala, setUtciScala, getUhiModo, setUhiModo, isUhiDiGiorno } from '../map/map-layers.js';
 import { KML_LAYER_ID, CROWDED_LAYER_ID, PRESENCE_POINTS_LAYER_ID, DEBUG_MODE, MAP_STYLES } from '../data/config.js';
 import { PRESENCE_COLOR_VARIABLES, setPresenceColorBy } from '../map/presence-colors.js';
 import { coloreSuono, POSIZIONE_STATI } from '../compass/sound-color.js';
@@ -263,8 +263,10 @@ function renderLczLegend(view) {
     // Le scale mettono l'unità nel titolo: sulle etichette farebbe spazio che non c'è (la scala UTCI si sovrapponeva)
     const voce = VISTE_CELLE.flatMap(([, viste]) => viste).find(v => v[0] === view);
     const unita = info.kind === 'ramp' && info.unit ? ` · ${info.unit}` : '';
-    legend.append(span('legend-title', (voce ? voce[3] : view) + unita));
+    legend.append(span('legend-title', (voce ? voce[3] : view) + unita + momentoUhi(view)));
     if (view === 'utci') legend.append(utciScaleChooser());
+    if (view === 'UHI') legend.append(uhiModoChooser());
+    if (view === 'UHI' && getUhiModo() === 'triangoli') legend.append(chiaveTriangoli());
     if (info.kind === 'categories') legend.append(categoriesLegend(info));
     else if (info.kind === 'ramp') legend.append(rampLegend(info));
     else legend.append(soundGradientLegend(), notteLegendItem(info.colors.notte));
@@ -297,6 +299,53 @@ function utciScaleChooser() {
     });
     return gruppo;
 }
+// Isola di calore: «Con l'ora» (giorno o notte secondo la timeline) o «Giorno e notte» (due triangoli per cella)
+function uhiModoChooser() {
+    const gruppo = document.createElement('div');
+    gruppo.className = 'seg utci-scale';
+    gruppo.setAttribute('role', 'group');
+    gruppo.setAttribute('aria-label', 'Giorno e notte');
+    [['ora', 'Con l’ora'], ['triangoli', 'Giorno e notte']].forEach(([modo, nome]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = nome;
+        b.setAttribute('aria-pressed', String(getUhiModo() === modo));
+        b.title = modo === 'ora' ? 'Un colore per cella: di giorno o di notte, secondo l’ora della timeline (alba e tramonto veri)'
+            : 'Ogni cella divisa in due triangoli: giorno in alto a destra, notte in basso a sinistra';
+        b.addEventListener('click', () => {
+            if (getUhiModo() === modo) return;
+            setUhiModo(modo);
+            renderLczLegend('UHI');
+        });
+        gruppo.append(b);
+    });
+    return gruppo;
+}
+// «di giorno» / «di notte» nel titolo dell'isola di calore con l'ora; a triangoli nessuno dei due
+const momentoUhi = (view) => (view === 'UHI' && getUhiModo() === 'ora' ? (isUhiDiGiorno() ? ' · di giorno' : ' · di notte') : '');
+// Chiave dei triangoli: un quadratino tagliato sulla diagonale, con le due metà nominate
+function chiaveTriangoli() {
+    const wrap = document.createElement('div');
+    wrap.className = 'uhi-chiave';
+    wrap.innerHTML = '<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">'
+        + '<path d="M1 1 H33 V33 Z" fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/>'
+        + '<path d="M1 1 V33 H33 Z" fill="#111" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/>'
+        + '<circle cx="24" cy="10" r="4" fill="none" stroke="#111" stroke-width="1.5"/>'
+        + '<circle cx="9.5" cy="24.5" r="4.5" fill="#fff"/><circle cx="11.5" cy="22.8" r="3.8" fill="#111"/></svg>';
+    wrap.append(span('uhi-chiave-testo', 'In alto a destra il giorno, in basso a sinistra la notte.'));
+    return wrap;
+}
+// Con l'ora, al passaggio fra giorno e notte cambiano titolo e nota; la voce evidenziata resta
+document.addEventListener('uhiGiornoNotte', () => {
+    if (lczView !== 'UHI' || !lczVitalityToggle?.checked) return;
+    const prima = legendPick;
+    renderLczLegend('UHI');
+    if (prima) {
+        legendPick = prima;
+        setLczHighlight({ view: 'UHI', key: prima.id.slice('UHI-'.length) });
+        updateLegendHint();
+    }
+});
 // La scala relativa cambia con l'ora e con la parte di mappa visibile: la legenda la segue
 document.addEventListener('utciScalaAggiornata', () => {
     if (lczView === 'utci' && getUtciScala() === 'relativa' && lczVitalityToggle?.checked) renderLczLegend('utci');
@@ -474,7 +523,8 @@ function pubblicaVista() {
         const ordinati = Object.entries(POSIZIONE_STATI).sort(([, [xa, ya]], [, [xb, yb]]) => (yb - ya) || (xa - xb)).map(([k]) => k);
         legenda = { tipo: 'stati', voci: [...ordinati, 'notte'].map(k => ({ id: `stato-${k}`, colore: info.colors[k], nome: NOMI_STATI[k] ?? capitalizza(k) })) };
     }
-    vistaCelle.set({ chiave: lczView, titolo: (voce ? voce[3] : lczView) + unita, legenda, voce: legendPick?.label ?? null, voceId: legendPick?.id ?? null });
+    const momento = lczView === 'UHI' && getUhiModo() === 'triangoli' ? ' · giorno e notte' : momentoUhi(lczView);
+    vistaCelle.set({ chiave: lczView, titolo: (voce ? voce[3] : lczView) + unita + momento, legenda, voce: legendPick?.label ?? null, voceId: legendPick?.id ?? null });
 }
 
 function span(className, text) {

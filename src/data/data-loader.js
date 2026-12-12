@@ -4,6 +4,7 @@ import { kml } from '@tmcw/togeojson';
 import { POI_CSV_URL, KML_URL, LUOGHI_URL, PROFILI_LUOGHI_URL, LCZ_GEOJSON_URL, QUARTIERI_DISEGNO_URL, DEBUG_MODE } from './config.js';
 import { updateStatusMessage } from '../ui/ui-sidebar.js';
 import { preparaLuoghi } from './luoghi-core.js';
+import { UHI_GIORNO_NOTTE } from './uhi-giorno-notte.js';
 
 // Data structure for POIs: { "poi_name_normalized": [record1, record2, ...], ... }
 let poiDataStore = {};
@@ -345,7 +346,8 @@ export async function loadLczVitalityData() {
         lczVitalityDataStore = geojson.features.map(feature => {
             const p = feature.properties;
             const lcz = validLczValues.includes(p.lcz_class) ? p.lcz_class : 'UNKNOWN';
-            return { ...feature, properties: { ...p, LCZ: lcz, 'UHI risk': p.lcz_vulnerability } };
+            const gn = UHI_GIORNO_NOTTE[lcz]; // isola di calore di notte e di giorno, dalla classe (tabella dell'autore)
+            return { ...feature, properties: { ...p, LCZ: lcz, 'UHI risk': p.lcz_vulnerability, uhi_notte: gn?.notte ?? null, uhi_giorno: gn?.giorno ?? null } };
         });
         updateStatusMessage(`Loaded ${lczVitalityDataStore.length} LCZ cells.`);
         return lczVitalityDataStore;
